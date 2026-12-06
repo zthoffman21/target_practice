@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Printable Target</title>
+  <style>
+    @page { size: letter; margin: 0; }
+    html, body { margin: 0; background: #d9d9d9; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+    .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 16px; }
+    .toolbar button { padding: 8px 16px; font: inherit; cursor: pointer; }
+    .sheet { width: 215.9mm; height: 279.4mm; margin: 0 auto 24px; background: #fff; box-shadow: 0 2px 12px rgba(0, 0, 0, 0.25); }
+    .sheet svg { display: block; width: 100%; height: 100%; }
+    @media print {
+      html, body { background: #fff; }
+      .toolbar { display: none; }
+      .sheet { margin: 0; box-shadow: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    <button onclick="print()">Print</button>
+    <span>Print at <b>100% / Actual size</b>, not "Fit to page". The scale bar should measure exactly 100 mm.</span>
+  </div>
+  <div class="sheet"><svg id="target" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 215.9 279.4"></svg></div>
+
+  <script type="module">
+    import { PAPER, ANCHOR_SIZE, ANCHORS, RINGS } from './js/targetSpec.js';
+
+    const cx = PAPER.width / 2;
+    const cy = PAPER.height / 2;
+    const text = (x, y, size, fill, content, weight = 400) =>
+      `<text x="${x}" y="${y}" font-size="${size}" font-weight="${weight}" fill="${fill}" text-anchor="middle" dominant-baseline="central" font-family="Arial, sans-serif">${content}</text>`;
+    let svg = '';
+
+    for (const [x, y] of ANCHORS) {
+      svg += `<rect x="${cx + x - ANCHOR_SIZE / 2}" y="${cy + y - ANCHOR_SIZE / 2}" width="${ANCHOR_SIZE}" height="${ANCHOR_SIZE}" fill="#000"/>`;
+    }
+
+    svg += `<circle cx="${cx}" cy="${cy}" r="${RINGS[0].radius}" fill="#000"/>`;
+    for (const ring of RINGS) {
+      svg += `<circle cx="${cx}" cy="${cy}" r="${ring.radius}" fill="none" stroke="#000" stroke-width="0.5"/>`;
+    }
+    for (let i = 1; i < RINGS.length; i++) {
+      const r = (RINGS[i - 1].radius + RINGS[i].radius) / 2;
+      svg += text(cx - r, cy, 4, '#555', RINGS[i].score) + text(cx + r, cy, 4, '#555', RINGS[i].score);
+    }
+    svg += text(cx, cy, 4, '#fff', '10', 700);
+
+    const topY = cy + ANCHORS[0][1];
+    svg += text(cx, topY - 3, 6, '#000', 'LASER TARGET', 700);
+    svg += text(cx, topY + 5, 3.5, '#555', 'Calibrate: tap the black squares top-left, top-right, bottom-right, bottom-left');
+
+    const barY = cy + ANCHORS[2][1];
+    svg += `<path d="M${cx - 50} ${barY - 2}v4M${cx - 50} ${barY}h100M${cx + 50} ${barY - 2}v4" stroke="#000" stroke-width="0.4" fill="none"/>`;
+    svg += text(cx, barY + 5, 3.5, '#555', 'Scale check: this bar is 100 mm');
+
+    document.getElementById('target').innerHTML = svg;
+  </script>
+</body>
+</html>

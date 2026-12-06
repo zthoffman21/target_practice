@@ -1,0 +1,610 @@
+import { listCameras, openCamera, currentDeviceId, setExposureLocked } from './camera.js';
+import { createCalibration, isValidQuad, snapToAnchor } from './calibration.js';
+import { applyHomography } from './homography.js';
+import { LaserDetector } from './detector.js';
+import { ANCHOR_NAMES, RINGS } from './targetSpec.js';
+import { scoreFor, computeStats } from './scoring.js';
+import { ShotTimer, unlockAudio, playClick } from './timer.js';
+import { drawTargetDiagram } from './draw.js';
+import * as store from './storage.js';
+
+const $ = (id) => document.getElementById(id);
+const video = $('video');
+const overlay = $('overlay');
+const diagram = $('diagram');
+
+const settings = store.loadSettings();
+const state = {
+  view: 'setup',
+  stageMode: 'camera', // camera | target (Shoot tab only)
+  calibration: null,
+  tapping: null, // anchor points collected while calibrating
+  shots: [],
+  string: 0,
+  stringStart: null,
+  stringTimed: false,
+  sessionId: null,
+  dirty: false,
+  selectedSession: null,
+};
+
+const detector = new LaserDetector(video, { onShot: handleDetection, onLevel: updateMeter });
+
+const timer = new ShotTimer({
+  onBeep(at) {
+    state.stringStart = at;
+  },
+  onChange(timerState) {
+    $('timerButton').textContent = timerState === 'idle' ? 'Start' : 'Stop';
+    if (timerState !== 'idle') startTimerLoop();
+    else renderTimerIdle();
+  },
+});
+
+// ---------- Views ----------
+
+function setView(view) {
+  state.view = view;
+  document.body.dataset.view = view;
+  document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
+  document.querySelectorAll('.view').forEach((v) => v.classList.toggle('active', v.dataset.view === view));
+  updateStageMode();
+  if (view === 'history') renderHistory();
+  if (view === 'shoot' && !state.calibration) showBanner('Calibrate the target first (Setup tab).', 3000);
+}
+
+function updateStageMode() {
+  const showDiagram = state.view === 'shoot' && state.stageMode === 'target';
+  diagram.hidden = !showDiagram;
+  $('viewCamera').classList.toggle('active', state.stageMode === 'camera');
+  $('viewTarget').classList.toggle('active', state.stageMode === 'target');
+  if (showDiagram) drawTargetDiagram(diagram, state.shots);
+}
+
+let bannerTimeout = null;
+function showBanner(text, ms) {
+  const el = $('banner');
+  el.textContent = text;
+  el.hidden = false;
+  clearTimeout(bannerTimeout);
+  if (ms) bannerTimeout = setTimeout(hideBanner, ms);
+}
+function hideBanner() {
+  $('banner').hidden = true;
+}
+
+// ---------- Camera ----------
+
+async function startCamera() {
+  try {
+    await openCamera(video, $('cameraSelect').value || null);
+    settings.cameraId = currentDeviceId();
+    store.saveSettings(settings);
+    await refreshCameraList();
+    if (settings.lockExposure) await setExposureLocked(true);
+    $('videoWrap').classList.add('live');
+    $('stageEmpty').hidden = true;
+    $('startCamera').textContent = 'Restart camera';
+    requestWakeLock();
+  } catch (err) {
+    showBanner(`Camera error: ${err.message}`);
+  }
+}
+
+async function refreshCameraList() {
+  const select = $('cameraSelect');
+  let cams = [];
+  try {
+    cams = await listCameras();
+  } catch {
+    // enumerateDevices unavailable; keep the default option only
+  }
+  const current = currentDeviceId() || settings.cameraId;
+  select.replaceChildren(
+    new Option('Default camera', ''),
+    ...cams.map((c, i) => new Option(c.label || `Camera ${i + 1}`, c.deviceId)),
+  );
+  select.value = cams.some((c) => c.deviceId === current) ? current : '';
+}
+
+function onVideoSize() {
+  if (!video.videoWidth) return;
+  overlay.width = video.videoWidth;
+  overlay.height = video.videoHeight;
+  restoreCalibration();
+  detector.start();
+  drawOverlay();
+}
+
+let wakeLock = null;
+async function requestWakeLock() {
+  try {
+    wakeLock = await navigator.wakeLock?.request('screen');
+  } catch {
+    // not supported or denied; the screen may sleep
+  }
+}
+
+// ---------- Calibration ----------
+
+function beginCalibration() {
+  if (!video.videoWidth) {
+    showBanner('Start the camera first.', 3000);
+    return;
+  }
+  setView('setup');
+  state.tapping = [];
+  promptNextAnchor();
+  drawOverlay();
+}
+
+function promptNextAnchor() {
+  const i = state.tapping.length;
+  showBanner(`Tap the ${ANCHOR_NAMES[i].toUpperCase()} black square (${i + 1} of 4)`);
+}
+
+function finishCalibration() {
+  const points = state.tapping;
+  state.tapping = null;
+  if (!isValidQuad(points)) {
+    showBanner('Those taps were out of order. Tap top-left, top-right, bottom-right, bottom-left.', 5000);
+    drawOverlay();
+    return;
+  }
+  const cal = createCalibration(points, video.videoWidth, video.videoHeight);
+  store.saveCalibration(cal);
+  setCalibration(cal);
+  showBanner('Calibrated. Check that the green rings line up with the printed rings.', 4000);
+}
+
+function setCalibration(cal) {
+  state.calibration = cal;
+  detector.setRegion(cal ? cal.points : null);
+  $('calibStatus').textContent = cal
+    ? 'Calibrated. If the camera or paper moves, calibrate again.'
+    : 'Not calibrated. Frame the whole printed sheet, then tap Calibrate.';
+  drawOverlay();
+}
+
+// Reuses the saved calibration when the camera resolution only scaled (same aspect ratio).
+function restoreCalibration() {
+  const saved = store.loadCalibration();
+  const vw = video.videoWidth;
+  const vh = video.videoHeight;
+  if (!saved?.points?.length || !saved.width || !saved.height) return setCalibration(null);
+  if (Math.abs(saved.width / saved.height - vw / vh) > 0.01) return setCalibration(null);
+  const k = vw / saved.width;
+  setCalibration(createCalibration(saved.points.map(([x, y]) => [x * k, y * k]), vw, vh));
+}
+
+// ---------- Shots ----------
+
+function handleDetection(vx, vy) {
+  if (state.tapping || state.view === 'history') return;
+  addShot(vx, vy);
+}
+
+function addShot(vx, vy) {
+  if (!state.calibration) {
+    showBanner('Shot seen, but the target is not calibrated yet.', 2500);
+    return;
+  }
+  const [x, y] = applyHomography(state.calibration.toTarget, vx, vy);
+  const now = performance.now();
+  if (!state.stringTimed && state.stringStart === null) {
+    state.string += 1;
+    state.stringStart = now;
+  }
+  // A timed string that hasn't beeped yet: shot fired early, no time.
+  const t = state.stringStart === null ? null : (now - state.stringStart) / 1000;
+  const prev = [...state.shots].reverse().find((s) => s.string === state.string && s.t !== null);
+  const shot = {
+    x: round(x, 1),
+    y: round(y, 1),
+    score: scoreFor(x, y),
+    string: state.string,
+    t: t === null ? null : round(t, 3),
+    split: t !== null && prev ? round(t - prev.t, 3) : null,
+    timed: state.stringTimed,
+    late: state.stringTimed && t !== null && timer.par > 0 && t > timer.par,
+  };
+  state.shots.push(shot);
+  state.dirty = true;
+  if (settings.shotSound) playClick();
+  showBanner(`#${state.shots.length}  ·  ${shot.score || 'Miss'}`, 1200);
+  renderShoot();
+}
+
+function undoShot() {
+  if (!state.shots.length) return;
+  state.shots.pop();
+  state.dirty = true;
+  renderShoot();
+}
+
+function clearShots() {
+  if (state.dirty && state.shots.length && !confirm(`Clear ${state.shots.length} unsaved shots?`)) return;
+  timer.cancel();
+  state.shots = [];
+  state.string = 0;
+  state.stringStart = null;
+  state.stringTimed = false;
+  state.sessionId = null;
+  state.dirty = false;
+  renderShoot();
+}
+
+function saveSession() {
+  if (!state.shots.length) {
+    showBanner('No shots to save yet.', 2000);
+    return;
+  }
+  state.sessionId ??= Date.now().toString(36);
+  const ok = store.saveSession({ id: state.sessionId, date: new Date().toISOString(), shots: state.shots });
+  state.dirty = !ok;
+  showBanner(ok ? 'Session saved.' : 'Could not save (browser storage is full or blocked).', 2500);
+}
+
+// ---------- Timer ----------
+
+function toggleTimer() {
+  if (timer.state === 'idle') {
+    state.string += 1;
+    state.stringStart = null;
+    state.stringTimed = true;
+    timer.start({ delayMin: settings.delayMin, delayMax: settings.delayMax, par: settings.par });
+  } else {
+    timer.cancel();
+    state.stringTimed = false;
+    state.stringStart = null;
+  }
+}
+
+let timerLoop = false;
+function startTimerLoop() {
+  if (timerLoop) return;
+  timerLoop = true;
+  const el = $('timerStatus');
+  const tick = () => {
+    if (timer.state === 'idle') {
+      timerLoop = false;
+      return;
+    }
+    if (timer.state === 'waiting') {
+      el.textContent = 'Stand by…';
+      el.className = 'timer-status waiting';
+    } else {
+      const t = timer.elapsed();
+      el.textContent = t.toFixed(2);
+      el.className = 'timer-status' + (timer.par && t > timer.par ? ' late' : '');
+    }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+
+function renderTimerIdle() {
+  const el = $('timerStatus');
+  const last = state.shots.filter((s) => s.string === state.string && s.timed && s.t !== null).pop();
+  el.textContent = last ? `${last.t.toFixed(2)}` : 'Ready';
+  el.className = 'timer-status';
+}
+
+// ---------- Rendering ----------
+
+function renderShoot() {
+  renderStats($('stats'), state.shots);
+  renderShotTable($('shotTable'), state.shots);
+  drawOverlay();
+  if (!diagram.hidden) drawTargetDiagram(diagram, state.shots);
+}
+
+function renderStats(el, shots) {
+  const s = computeStats(shots);
+  const cells = [
+    ['Shots', s ? s.count : 0],
+    ['Score', s ? `${s.total}/${s.count * 10}` : '–'],
+    ['Average', s ? s.average.toFixed(1) : '–'],
+    ['Group', s && s.count > 1 ? `${s.group.toFixed(0)} mm (${(s.group / 25.4).toFixed(2)}″)` : '–'],
+    ['Group center', s ? offsetText(s.mpi) : '–'],
+  ];
+  el.innerHTML = cells.map(([k, v]) => `<div class="stat"><span>${k}</span><b>${v}</b></div>`).join('');
+}
+
+function offsetText({ x, y }) {
+  const h = Math.abs(x) < 1 ? '' : `${Math.abs(x).toFixed(0)} mm ${x > 0 ? 'right' : 'left'}`;
+  const v = Math.abs(y) < 1 ? '' : `${Math.abs(y).toFixed(0)} mm ${y > 0 ? 'low' : 'high'}`;
+  return [h, v].filter(Boolean).join(', ') || 'centered';
+}
+
+function renderShotTable(table, shots) {
+  const strings = [...new Set(shots.map((s) => s.string))];
+  let html = '<thead><tr><th>#</th><th>Score</th><th>Time</th><th>Split</th></tr></thead><tbody>';
+  let current = null;
+  shots.forEach((s, i) => {
+    if (strings.length > 1 && s.string !== current) {
+      current = s.string;
+      html += `<tr class="string-row"><td colspan="4">String ${strings.indexOf(s.string) + 1}${s.timed ? ' (timed)' : ''}</td></tr>`;
+    }
+    const time = s.t === null ? (s.timed ? 'early' : '–') : s.t.toFixed(2);
+    const split = s.split === null ? '–' : s.split.toFixed(2);
+    html += `<tr><td>${i + 1}</td><td>${s.score || 'M'}</td><td class="${s.late ? 'late' : ''}">${time}</td><td>${split}</td></tr>`;
+  });
+  if (!shots.length) html += '<tr><td colspan="4" class="empty">No shots yet</td></tr>';
+  table.innerHTML = html + '</tbody>';
+  table.parentElement.scrollTop = table.parentElement.scrollHeight;
+}
+
+function drawOverlay() {
+  const ctx = overlay.getContext('2d');
+  const w = overlay.width;
+  const h = overlay.height;
+  ctx.clearRect(0, 0, w, h);
+  if (!w) return;
+  const lw = Math.max(1, w / 640);
+  ctx.lineWidth = 2 * lw;
+  ctx.font = `600 ${14 * lw}px system-ui, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  if (state.tapping) {
+    state.tapping.forEach(([x, y], i) => {
+      ctx.strokeStyle = '#4fc3f7';
+      ctx.beginPath();
+      ctx.arc(x, y, 10 * lw, 0, Math.PI * 2);
+      ctx.moveTo(x - 16 * lw, y);
+      ctx.lineTo(x + 16 * lw, y);
+      ctx.moveTo(x, y - 16 * lw);
+      ctx.lineTo(x, y + 16 * lw);
+      ctx.stroke();
+      ctx.fillStyle = '#4fc3f7';
+      ctx.fillText(i + 1, x + 22 * lw, y - 22 * lw);
+    });
+    return;
+  }
+
+  const cal = state.calibration;
+  if (!cal) return;
+  const P = (x, y) => applyHomography(cal.toVideo, x, y);
+
+  ctx.strokeStyle = 'rgba(79, 195, 247, 0.7)';
+  ctx.beginPath();
+  cal.points.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+  ctx.closePath();
+  ctx.stroke();
+
+  ctx.strokeStyle = 'rgba(80, 255, 120, 0.55)';
+  ctx.lineWidth = 1.5 * lw;
+  for (const ring of RINGS) {
+    ctx.beginPath();
+    for (let a = 0; a <= 72; a++) {
+      const t = (a / 72) * Math.PI * 2;
+      const [x, y] = P(Math.cos(t) * ring.radius, Math.sin(t) * ring.radius);
+      a ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+    }
+    ctx.stroke();
+  }
+
+  state.shots.forEach((s, i) => {
+    const [x, y] = P(s.x, s.y);
+    const last = i === state.shots.length - 1;
+    ctx.fillStyle = last ? '#ff3b30' : 'rgba(255, 196, 0, 0.9)';
+    ctx.beginPath();
+    ctx.arc(x, y, (last ? 9 : 7) * lw, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#000';
+    ctx.font = `700 ${10 * lw}px system-ui, sans-serif`;
+    ctx.fillText(i + 1, x, y + 0.5);
+  });
+}
+
+function updateMeter(peak, threshold) {
+  const fill = $('meterFill');
+  fill.style.width = `${Math.min(100, (peak / 255) * 100)}%`;
+  fill.classList.toggle('over', peak > threshold);
+  $('meterMark').style.left = `${(threshold / 255) * 100}%`;
+}
+
+// ---------- History ----------
+
+const formatDate = (iso) => new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+
+function renderHistory() {
+  const list = $('sessionList');
+  const sessions = store.loadSessions().sort((a, b) => b.date.localeCompare(a.date));
+  list.replaceChildren();
+  if (!sessions.length) {
+    const li = document.createElement('li');
+    li.className = 'hint';
+    li.textContent = 'No saved sessions yet. Save one from the Shoot tab.';
+    list.append(li);
+  }
+  for (const session of sessions) {
+    const st = computeStats(session.shots);
+    const button = document.createElement('button');
+    button.classList.toggle('active', session.id === state.selectedSession);
+    const title = document.createElement('span');
+    title.textContent = formatDate(session.date);
+    const meta = document.createElement('span');
+    meta.className = 'meta';
+    meta.textContent = st
+      ? [`${st.count} shots`, `${st.total}/${st.count * 10}`, st.count > 1 ? `${st.group.toFixed(0)} mm group` : '']
+          .filter(Boolean)
+          .join(' · ')
+      : 'empty';
+    button.append(title, meta);
+    button.addEventListener('click', () => {
+      state.selectedSession = session.id;
+      renderHistory();
+    });
+    const li = document.createElement('li');
+    li.append(button);
+    list.append(li);
+  }
+
+  const selected = sessions.find((s) => s.id === state.selectedSession);
+  $('sessionDetail').hidden = !selected;
+  if (selected) {
+    $('detailTitle').textContent = formatDate(selected.date);
+    renderStats($('detailStats'), selected.shots);
+    renderShotTable($('detailTable'), selected.shots);
+    drawTargetDiagram($('historyDiagram'), selected.shots);
+  }
+}
+
+function exportSessions() {
+  const blob = new Blob([JSON.stringify(store.loadSessions(), null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `laser-target-sessions-${new Date().toISOString().slice(0, 10)}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+async function importSessionsFile(file) {
+  try {
+    const added = store.importSessions(JSON.parse(await file.text()));
+    alert(`Imported ${added} new session${added === 1 ? '' : 's'}.`);
+  } catch (err) {
+    alert(`Import failed: ${err.message}`);
+  }
+  renderHistory();
+}
+
+// ---------- Settings ----------
+
+function bindNumber(id, key) {
+  const el = $(id);
+  el.value = settings[key];
+  el.addEventListener('change', () => {
+    const v = parseFloat(el.value);
+    settings[key] = Number.isFinite(v) && v >= 0 ? v : store.DEFAULT_SETTINGS[key];
+    el.value = settings[key];
+    store.saveSettings(settings);
+  });
+}
+
+function bindCheckbox(id, key, onChange) {
+  const el = $(id);
+  el.checked = settings[key];
+  el.addEventListener('change', () => {
+    settings[key] = el.checked;
+    store.saveSettings(settings);
+    onChange?.();
+  });
+}
+
+function applyDebug() {
+  $('debugCanvas').hidden = !settings.debug;
+  detector.debugCanvas = settings.debug ? $('debugCanvas') : null;
+}
+
+function applySensitivity() {
+  detector.setSensitivity(settings.sensitivity);
+  $('sensValue').textContent = settings.sensitivity;
+}
+
+const round = (v, digits) => Math.round(v * 10 ** digits) / 10 ** digits;
+
+// ---------- Wiring ----------
+
+document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => setView(b.dataset.view)));
+document.addEventListener('pointerdown', unlockAudio, { once: true });
+
+$('startCamera').addEventListener('click', startCamera);
+$('cameraSelect').addEventListener('change', () => {
+  if (video.srcObject) startCamera();
+});
+video.addEventListener('loadedmetadata', onVideoSize);
+video.addEventListener('resize', onVideoSize);
+
+$('calibrate').addEventListener('click', beginCalibration);
+$('clearCalibration').addEventListener('click', () => {
+  state.tapping = null;
+  store.clearCalibration();
+  setCalibration(null);
+  hideBanner();
+});
+
+overlay.addEventListener('pointerdown', (e) => {
+  if (!video.videoWidth) return;
+  const rect = overlay.getBoundingClientRect();
+  const x = ((e.clientX - rect.left) / rect.width) * overlay.width;
+  const y = ((e.clientY - rect.top) / rect.height) * overlay.height;
+  if (state.tapping) {
+    state.tapping.push(snapToAnchor(video, x, y));
+    if (state.tapping.length === 4) finishCalibration();
+    else promptNextAnchor();
+    drawOverlay();
+  } else if (settings.debug) {
+    addShot(x, y);
+  }
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && state.tapping) {
+    state.tapping = null;
+    hideBanner();
+    drawOverlay();
+  }
+});
+
+const sens = $('sensitivity');
+sens.value = settings.sensitivity;
+sens.addEventListener('input', () => {
+  settings.sensitivity = Number(sens.value);
+  applySensitivity();
+});
+sens.addEventListener('change', () => store.saveSettings(settings));
+
+bindCheckbox('lockExposure', 'lockExposure', () => setExposureLocked(settings.lockExposure));
+bindCheckbox('shotSound', 'shotSound');
+bindCheckbox('debug', 'debug', applyDebug);
+bindNumber('delayMin', 'delayMin');
+bindNumber('delayMax', 'delayMax');
+bindNumber('par', 'par');
+
+$('timerButton').addEventListener('click', toggleTimer);
+$('undoShot').addEventListener('click', undoShot);
+$('clearShots').addEventListener('click', clearShots);
+$('saveSession').addEventListener('click', saveSession);
+$('viewCamera').addEventListener('click', () => {
+  state.stageMode = 'camera';
+  updateStageMode();
+});
+$('viewTarget').addEventListener('click', () => {
+  state.stageMode = 'target';
+  updateStageMode();
+});
+
+$('exportSessions').addEventListener('click', exportSessions);
+$('importSessions').addEventListener('change', (e) => {
+  const file = e.target.files[0];
+  if (file) importSessionsFile(file);
+  e.target.value = '';
+});
+$('deleteSession').addEventListener('click', () => {
+  if (!state.selectedSession || !confirm('Delete this session?')) return;
+  store.deleteSession(state.selectedSession);
+  state.selectedSession = null;
+  renderHistory();
+});
+
+window.addEventListener('resize', () => {
+  if (!diagram.hidden) drawTargetDiagram(diagram, state.shots);
+  if (state.view === 'history') renderHistory();
+});
+window.addEventListener('beforeunload', (e) => {
+  if (state.dirty && state.shots.length) e.preventDefault();
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && video.srcObject && !wakeLock) requestWakeLock();
+});
+navigator.mediaDevices?.addEventListener?.('devicechange', refreshCameraList);
+
+applySensitivity();
+applyDebug();
+setCalibration(null);
+refreshCameraList();
+renderShoot();
+setView('setup');

@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#0f1216">
+  <title>Laser Target</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/style.css">
+  <script type="module" src="js/main.js"></script>
+</head>
+<body data-view="setup">
+  <header class="topbar">
+    <h1>Laser Target</h1>
+    <nav class="tabs">
+      <button class="tab active" data-view="setup">Setup</button>
+      <button class="tab" data-view="shoot">Shoot</button>
+      <button class="tab" data-view="history">History</button>
+    </nav>
+  </header>
+
+  <main class="layout">
+    <section class="stage">
+      <div class="video-wrap" id="videoWrap">
+        <video id="video" autoplay muted playsinline></video>
+        <canvas id="overlay"></canvas>
+      </div>
+      <p class="stage-empty" id="stageEmpty">Camera is off. Start it from the Setup tab.</p>
+      <canvas id="diagram" hidden></canvas>
+      <div class="stage-banner" id="banner" hidden></div>
+    </section>
+
+    <section class="panel">
+      <div class="view active" data-view="setup">
+        <div class="group">
+          <h2>1. Camera</h2>
+          <label>Camera <select id="cameraSelect"></select></label>
+          <div class="row">
+            <button id="startCamera" class="primary">Start camera</button>
+            <label class="check"><input type="checkbox" id="lockExposure"> Lock exposure</label>
+          </div>
+        </div>
+
+        <div class="group">
+          <h2>2. Target</h2>
+          <p class="hint">
+            Print the <a href="target.html" target="_blank">printable target</a> at 100% scale. Point the camera so the whole
+            sheet and all 4 black squares are in view, then tap Calibrate and tap each square.
+          </p>
+          <div class="row">
+            <button id="calibrate">Calibrate</button>
+            <button id="clearCalibration">Clear</button>
+          </div>
+          <p class="hint" id="calibStatus"></p>
+        </div>
+
+        <div class="group">
+          <h2>3. Detection</h2>
+          <label>Sensitivity: <span id="sensValue"></span>
+            <input type="range" id="sensitivity" min="1" max="100">
+          </label>
+          <div class="meter" title="Live signal; the white line is the shot threshold">
+            <div class="meter-fill" id="meterFill"></div>
+            <div class="meter-mark" id="meterMark"></div>
+          </div>
+          <p class="hint">The bar should stay left of the white line while idle and jump past it when the laser fires.</p>
+          <label class="check"><input type="checkbox" id="shotSound"> Click sound on each shot</label>
+          <label class="check"><input type="checkbox" id="debug"> Debug: show detection mask; click the video to add a test shot</label>
+          <canvas id="debugCanvas" class="debug" hidden></canvas>
+        </div>
+      </div>
+
+      <div class="view" data-view="shoot">
+        <div class="group">
+          <div class="row space">
+            <h2>Timer</h2>
+            <div class="timer-status" id="timerStatus">Ready</div>
+          </div>
+          <div class="fields">
+            <label>Delay min (s)<input type="number" id="delayMin" min="0" step="0.5" inputmode="decimal"></label>
+            <label>Delay max (s)<input type="number" id="delayMax" min="0" step="0.5" inputmode="decimal"></label>
+            <label>Par (s, 0 = off)<input type="number" id="par" min="0" step="0.1" inputmode="decimal"></label>
+          </div>
+          <button id="timerButton" class="primary big">Start</button>
+        </div>
+
+        <div class="group">
+          <div class="row space">
+            <h2>Shots</h2>
+            <div class="seg">
+              <button id="viewCamera" class="active">Camera</button>
+              <button id="viewTarget">Target</button>
+            </div>
+          </div>
+          <div class="stats" id="stats"></div>
+          <div class="table-wrap"><table class="shots" id="shotTable"></table></div>
+          <div class="row">
+            <button id="undoShot">Undo</button>
+            <button id="clearShots">Clear</button>
+            <button id="saveSession" class="primary">Save session</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="view" data-view="history">
+        <div class="group">
+          <div class="row space">
+            <h2>Sessions</h2>
+            <div class="row">
+              <button id="exportSessions">Export</button>
+              <label class="button">Import<input type="file" id="importSessions" accept="application/json,.json" hidden></label>
+            </div>
+          </div>
+          <ul class="sessions" id="sessionList"></ul>
+        </div>
+
+        <div class="group" id="sessionDetail" hidden>
+          <div class="row space">
+            <h2 id="detailTitle"></h2>
+            <button id="deleteSession" class="danger">Delete</button>
+          </div>
+          <canvas id="historyDiagram"></canvas>
+          <div class="stats" id="detailStats"></div>
+          <div class="table-wrap"><table class="shots" id="detailTable"></table></div>
+        </div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
