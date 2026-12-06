@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Laser Target Demo</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #d9d9d9; overflow: hidden; }
+    body { display: flex; align-items: center; justify-content: center; }
+    body.idle { cursor: none; }
+    /* Letter-size sheet scaled to fit the window. */
+    .sheet {
+      width: min(100vw, 100vh * 215.9 / 279.4);
+      aspect-ratio: 215.9 / 279.4;
+      background: #fff;
+    }
+    .sheet svg { display: block; width: 100%; height: 100%; }
+  </style>
+</head>
+<body>
+  <div class="sheet"><svg id="target" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 215.9 279.4"></svg></div>
+
+  <script type="module">
+    import { targetSvgMarkup } from '../js/targetSvg.js';
+    import { PAPER, ANCHOR_SIZE, ANCHORS } from '../js/targetSpec.js';
+
+    const FLASH_MS = 120;
+    const GAP_MIN_MS = 1500;
+    const GAP_MAX_MS = 3000;
+    const SPREAD_MM = 25; // standard deviation of shot distance from the bullseye
+    const EDGE_MM = 8; // keep shots this far inside the paper edge
+    const ANCHOR_CLEAR_MM = 5; // and this far from the anchor squares
+
+    const cx = PAPER.width / 2;
+    const cy = PAPER.height / 2;
+    const svg = document.getElementById('target');
+    svg.innerHTML = targetSvgMarkup() +
+      `<defs><radialGradient id="laser">
+        <stop offset="0" stop-color="#fff"/>
+        <stop offset="0.35" stop-color="#ff2020"/>
+        <stop offset="1" stop-color="#ff2020" stop-opacity="0"/>
+      </radialGradient></defs>` +
+      `<circle id="dot" r="3.5" fill="url(#laser)" visibility="hidden"/>`;
+    const dot = document.getElementById('dot');
+
+    const gaussian = () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random());
+
+    function allowed(x, y) {
+      if (Math.abs(x) > cx - EDGE_MM || Math.abs(y) > cy - EDGE_MM) return false;
+      const half = ANCHOR_SIZE / 2 + ANCHOR_CLEAR_MM;
+      return !ANCHORS.some(([ax, ay]) => Math.abs(x - ax) < half && Math.abs(y - ay) < half);
+    }
+
+    // Offset from the bullseye in mm, clustered toward the centre with occasional misses.
+    function pickShot() {
+      for (;;) {
+        const r = Math.abs(gaussian()) * SPREAD_MM;
+        const a = Math.random() * 2 * Math.PI;
+        const x = r * Math.cos(a);
+        const y = r * Math.sin(a);
+        if (allowed(x, y)) return [x, y];
+      }
+    }
+
+    function fire() {
+      const [x, y] = pickShot();
+      dot.setAttribute('cx', cx + x);
+      dot.setAttribute('cy', cy + y);
+      dot.setAttribute('visibility', 'visible');
+      setTimeout(() => dot.setAttribute('visibility', 'hidden'), FLASH_MS);
+      setTimeout(fire, GAP_MIN_MS + Math.random() * (GAP_MAX_MS - GAP_MIN_MS));
+    }
+    setTimeout(fire, GAP_MIN_MS);
+
+    // Click anywhere toggles fullscreen.
+    document.addEventListener('click', () => {
+      const doc = document;
+      const el = doc.documentElement;
+      if (doc.fullscreenElement || doc.webkitFullscreenElement) {
+        (doc.exitFullscreen || doc.webkitExitFullscreen).call(doc);
+      } else {
+        (el.requestFullscreen || el.webkitRequestFullscreen)?.call(el);
+      }
+    });
+
+    // Hide the cursor while the mouse is still so it doesn't sit on the target.
+    let idleTimer;
+    const wake = () => {
+      document.body.classList.remove('idle');
+      clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => document.body.classList.add('idle'), 2000);
+    };
+    document.addEventListener('mousemove', wake);
+    wake();
+  </script>
+</body>
+</html>
