@@ -19,7 +19,8 @@ const state = {
   stageMode: 'camera', // camera | target (Shoot tab only)
   calibration: null,
   tapping: null, // anchor points collected while calibrating
-  shots: [],
+  shots: [], // every shot in the session (what Save session stores)
+  pageStart: 0, // index of the first shot on the current page; Clear and timer Start begin a new page
   string: 0,
   stringStart: null,
   stringTimed: false,
@@ -58,7 +59,7 @@ function updateStageMode() {
   diagram.hidden = !showDiagram;
   $('viewCamera').classList.toggle('active', state.stageMode === 'camera');
   $('viewTarget').classList.toggle('active', state.stageMode === 'target');
-  if (showDiagram) drawTargetDiagram(diagram, state.shots);
+  if (showDiagram) drawTargetDiagram(diagram, pageShots());
 }
 
 let bannerTimeout = null;
@@ -210,7 +211,7 @@ function addShot(vx, vy) {
   state.shots.push(shot);
   state.dirty = true;
   if (settings.shotSound) playClick();
-  showBanner(`#${state.shots.length}  ·  ${shot.score || 'Miss'}`, 1200);
+  showBanner(`#${pageShots().length}  ·  ${shot.score || 'Miss'}`, 1200);
   renderShoot();
   if (timer.state === 'running' && timedShotCount() >= settings.shotCount) finishString();
 }
@@ -218,16 +219,28 @@ function addShot(vx, vy) {
 // Shots in the current timed string fired after the start beep (early shots don't count).
 const timedShotCount = () => state.shots.filter((s) => s.string === state.string && s.timed && s.t !== null).length;
 
+// Shots on the current page: what the target, table and stats show.
+const pageShots = () => state.shots.slice(state.pageStart);
+
 function undoShot() {
-  if (!state.shots.length) return;
+  if (state.shots.length <= state.pageStart) return;
   state.shots.pop();
   state.dirty = true;
   renderShoot();
 }
 
-function clearShots() {
-  if (state.dirty && state.shots.length && !confirm(`Clear ${state.shots.length} unsaved shots?`)) return;
+// Fresh target on screen. The shots stay in the session and are saved with it.
+function clearPage() {
+  state.pageStart = state.shots.length;
+  if (!state.stringTimed) state.stringStart = null; // the next untimed shot starts a new string at 0.00
+  if (timer.state === 'idle') renderTimerIdle();
+  renderShoot();
+}
+
+function newSession() {
+  if (state.dirty && state.shots.length && !confirm(`Discard ${state.shots.length} unsaved shots?`)) return;
   state.shots = [];
+  state.pageStart = 0;
   state.string = 0;
   state.stringStart = null;
   state.stringTimed = false;
@@ -252,6 +265,7 @@ function saveSession() {
 
 function toggleTimer() {
   if (timer.state === 'idle') {
+    clearPage();
     state.string += 1;
     state.stringStart = null;
     state.stringTimed = true;
@@ -296,7 +310,7 @@ function startTimerLoop() {
 
 function renderTimerIdle() {
   const el = $('timerStatus');
-  const last = state.shots.filter((s) => s.string === state.string && s.timed && s.t !== null).pop();
+  const last = pageShots().filter((s) => s.string === state.string && s.timed && s.t !== null).pop();
   el.textContent = last ? `${last.t.toFixed(2)}` : 'Ready';
   el.className = 'timer-status';
 }
@@ -304,10 +318,11 @@ function renderTimerIdle() {
 // ---------- Rendering ----------
 
 function renderShoot() {
-  renderStats($('stats'), state.shots);
-  renderShotTable($('shotTable'), state.shots);
+  const shots = pageShots();
+  renderStats($('stats'), shots);
+  renderShotTable($('shotTable'), shots);
   drawOverlay();
-  if (!diagram.hidden) drawTargetDiagram(diagram, state.shots);
+  if (!diagram.hidden) drawTargetDiagram(diagram, shots);
 }
 
 function renderStats(el, shots) {
@@ -396,9 +411,10 @@ function drawOverlay() {
     ctx.stroke();
   }
 
-  state.shots.forEach((s, i) => {
+  const shots = pageShots();
+  shots.forEach((s, i) => {
     const [x, y] = P(s.x, s.y);
-    const last = i === state.shots.length - 1;
+    const last = i === shots.length - 1;
     ctx.fillStyle = last ? '#ff3b30' : 'rgba(255, 196, 0, 0.9)';
     ctx.beginPath();
     ctx.arc(x, y, (last ? 9 : 7) * lw, 0, Math.PI * 2);
@@ -575,7 +591,8 @@ bindPositiveInt('shotCount', 'shotCount');
 
 $('timerButton').addEventListener('click', toggleTimer);
 $('undoShot').addEventListener('click', undoShot);
-$('clearShots').addEventListener('click', clearShots);
+$('clearShots').addEventListener('click', clearPage);
+$('newSession').addEventListener('click', newSession);
 $('saveSession').addEventListener('click', saveSession);
 $('viewCamera').addEventListener('click', () => {
   state.stageMode = 'camera';
@@ -600,7 +617,7 @@ $('deleteSession').addEventListener('click', () => {
 });
 
 window.addEventListener('resize', () => {
-  if (!diagram.hidden) drawTargetDiagram(diagram, state.shots);
+  if (!diagram.hidden) drawTargetDiagram(diagram, pageShots());
   if (state.view === 'history') renderHistory();
 });
 window.addEventListener('beforeunload', (e) => {
