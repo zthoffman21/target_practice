@@ -172,6 +172,8 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
 .stat { display: grid; padding: 8px 10px; background: var(--bg); border-radius: 8px; }
 .stat span { font-size: 12px; color: var(--muted); }
 .stat b { font-size: 17px; font-variant-numeric: tabular-nums; }
+.stats .per-target { grid-column: 1 / -1; max-height: none; }
+.per-target td:first-child { white-space: nowrap; }
 
 .table-wrap { max-height: 280px; overflow: auto; background: var(--bg); border-radius: 8px; }
 table.shots { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }

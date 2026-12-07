@@ -1,5 +1,8 @@
 // Everything is kept in this browser's localStorage. Use Export in History to back it up.
 
+import { getStyle, DEFAULT_STYLE } from './targetSpec.js';
+import { scoreShot } from './scoring.js';
+
 const KEYS = {
   settings: 'laserTarget.settings',
   calibration: 'laserTarget.calibration',
@@ -13,6 +16,7 @@ export const DEFAULT_SETTINGS = {
   shotSound: true,
   debug: false,
   shotCount: 5, // timed string stops after this many shots
+  targetStyle: DEFAULT_STYLE,
 };
 
 function read(key, fallback) {
@@ -34,7 +38,9 @@ function write(key, value) {
 }
 
 export function loadSettings() {
-  return { ...DEFAULT_SETTINGS, ...read(KEYS.settings, {}) };
+  const settings = { ...DEFAULT_SETTINGS, ...read(KEYS.settings, {}) };
+  settings.targetStyle = getStyle(settings.targetStyle).id; // unknown ids fall back to round
+  return settings;
 }
 
 export function saveSettings(settings) {
@@ -96,17 +102,25 @@ const numOrNull = (v) => (v == null || !Number.isFinite(Number(v)) ? null : Numb
 function normalizeSession(raw) {
   if (!raw || !Array.isArray(raw.shots)) return null;
   const date = new Date(raw.date);
+  const style = getStyle(raw.style); // sessions from before target styles are round
   return {
     id: String(raw.id ?? Date.now().toString(36)).slice(0, 40),
     date: Number.isNaN(date.getTime()) ? new Date().toISOString() : date.toISOString(),
-    shots: raw.shots.map((s) => ({
-      x: num(s.x),
-      y: num(s.y),
-      score: num(s.score),
-      string: num(s.string, 1),
-      t: numOrNull(s.t),
-      split: numOrNull(s.split),
-      timed: !!s.timed,
-    })),
+    style: style.id,
+    shots: raw.shots.map((s) => {
+      const x = num(s.x);
+      const y = num(s.y);
+      const target = Number.isInteger(s.target) && s.target >= 0 && s.target < style.targets.length ? s.target : scoreShot(x, y, style.id).target;
+      return {
+        x,
+        y,
+        score: num(s.score),
+        target,
+        string: num(s.string, 1),
+        t: numOrNull(s.t),
+        split: numOrNull(s.split),
+        timed: !!s.timed,
+      };
+    }),
   };
 }

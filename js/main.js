@@ -2,8 +2,8 @@ import { listCameras, openCamera, currentDeviceId, setExposureLocked } from './c
 import { createCalibration, isValidQuad, snapToAnchor } from './calibration.js';
 import { applyHomography } from './homography.js';
 import { LaserDetector } from './detector.js';
-import { ANCHOR_NAMES, RINGS } from './targetSpec.js';
-import { scoreFor, computeStats } from './scoring.js';
+import { ANCHOR_NAMES, STYLES, getStyle, outline } from './targetSpec.js';
+import { scoreShot, computeStats, statsByTarget } from './scoring.js';
 import { ShotTimer, unlockAudio, playClick } from './timer.js';
 import { drawTargetDiagram } from './draw.js';
 import * as store from './storage.js';
@@ -59,7 +59,7 @@ function updateStageMode() {
   diagram.hidden = !showDiagram;
   $('viewCamera').classList.toggle('active', state.stageMode === 'camera');
   $('viewTarget').classList.toggle('active', state.stageMode === 'target');
-  if (showDiagram) drawTargetDiagram(diagram, pageShots());
+  if (showDiagram) drawTargetDiagram(diagram, pageShots(), settings.targetStyle);
 }
 
 let bannerTimeout = null;
@@ -191,6 +191,7 @@ function addShot(vx, vy) {
     return;
   }
   const [x, y] = applyHomography(state.calibration.toTarget, vx, vy);
+  const { score, target } = scoreShot(x, y, settings.targetStyle);
   const now = performance.now();
   if (!state.stringTimed && state.stringStart === null) {
     state.string += 1;
@@ -202,7 +203,8 @@ function addShot(vx, vy) {
   const shot = {
     x: round(x, 1),
     y: round(y, 1),
-    score: scoreFor(x, y),
+    score,
+    target,
     string: state.string,
     t: t === null ? null : round(t, 3),
     split: t !== null && prev ? round(t - prev.t, 3) : null,
@@ -237,8 +239,9 @@ function clearPage() {
   renderShoot();
 }
 
+// Returns false when the user keeps their unsaved shots.
 function newSession() {
-  if (state.dirty && state.shots.length && !confirm(`Discard ${state.shots.length} unsaved shots?`)) return;
+  if (state.dirty && state.shots.length && !confirm(`Discard ${state.shots.length} unsaved shots?`)) return false;
   state.shots = [];
   state.pageStart = 0;
   state.string = 0;
@@ -248,6 +251,26 @@ function newSession() {
   state.dirty = false;
   timer.cancel(); // after the reset, so the timer display goes back to "Ready"
   renderShoot();
+  return true;
+}
+
+// A session has one target style, so changing it starts a new session.
+function changeTargetStyle(id) {
+  const select = $('targetStyle');
+  if (id !== settings.targetStyle && !newSession()) {
+    select.value = settings.targetStyle;
+    return;
+  }
+  settings.targetStyle = getStyle(id).id;
+  store.saveSettings(settings);
+  applyTargetStyle();
+}
+
+function applyTargetStyle() {
+  $('targetStyle').value = settings.targetStyle;
+  $('printLink').href = `target.html?style=${settings.targetStyle}`;
+  renderShoot();
+  updateStageMode();
 }
 
 function saveSession() {
@@ -256,7 +279,7 @@ function saveSession() {
     return;
   }
   state.sessionId ??= Date.now().toString(36);
-  const ok = store.saveSession({ id: state.sessionId, date: new Date().toISOString(), shots: state.shots });
+  const ok = store.saveSession({ id: state.sessionId, date: new Date().toISOString(), style: settings.targetStyle, shots: state.shots });
   state.dirty = !ok;
   showBanner(ok ? 'Session saved.' : 'Could not save (browser storage is full or blocked).', 2500);
 }
@@ -319,22 +342,33 @@ function renderTimerIdle() {
 
 function renderShoot() {
   const shots = pageShots();
-  renderStats($('stats'), shots);
+  renderStats($('stats'), shots, settings.targetStyle);
   renderShotTable($('shotTable'), shots);
   drawOverlay();
-  if (!diagram.hidden) drawTargetDiagram(diagram, shots);
+  if (!diagram.hidden) drawTargetDiagram(diagram, shots, settings.targetStyle);
 }
 
-function renderStats(el, shots) {
-  const s = computeStats(shots);
+const groupText = (s) => (s.count > 1 ? `${s.group.toFixed(0)} mm (${(s.group / 25.4).toFixed(2)}″)` : '–');
+
+// Round target: one group. Multi-target styles: sheet-wide totals plus one row per target that has shots.
+function renderStats(el, shots, styleId) {
+  const style = getStyle(styleId);
+  const s = computeStats(shots, style.targets[0].center);
   const cells = [
     ['Shots', s ? s.count : 0],
     ['Score', s ? `${s.total}/${s.count * 10}` : '–'],
     ['Average', s ? s.average.toFixed(1) : '–'],
-    ['Group', s && s.count > 1 ? `${s.group.toFixed(0)} mm (${(s.group / 25.4).toFixed(2)}″)` : '–'],
-    ['Group center', s ? offsetText(s.mpi) : '–'],
   ];
-  el.innerHTML = cells.map(([k, v]) => `<div class="stat"><span>${k}</span><b>${v}</b></div>`).join('');
+  const single = style.targets.length === 1;
+  if (single) cells.push(['Group', s ? groupText(s) : '–'], ['Group center', s ? offsetText(s.mpi) : '–']);
+  let html = cells.map(([k, v]) => `<div class="stat"><span>${k}</span><b>${v}</b></div>`).join('');
+  if (!single && s) {
+    const rows = statsByTarget(shots, style.id)
+      .map(({ name, stats: t }) => `<tr><td>${name}</td><td>${t.count}</td><td>${t.total}/${t.count * 10}</td><td>${groupText(t)}</td><td>${offsetText(t.mpi)}</td></tr>`)
+      .join('');
+    html += `<div class="table-wrap per-target"><table class="shots"><thead><tr><th>Target</th><th>Shots</th><th>Score</th><th>Group</th><th>Center</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  }
+  el.innerHTML = html;
 }
 
 function offsetText({ x, y }) {
@@ -399,15 +433,19 @@ function drawOverlay() {
   ctx.closePath();
   ctx.stroke();
 
+  // Scoring outlines of the current style (rings and, for the body, the silhouette), mapped onto the video.
   ctx.strokeStyle = 'rgba(80, 255, 120, 0.55)';
   ctx.lineWidth = 1.5 * lw;
-  for (const ring of RINGS) {
+  const style = getStyle(settings.targetStyle);
+  const shapes = style.zones.filter((z) => z.shape !== 'polygon');
+  if (style.silhouette) shapes.push(style.silhouette);
+  for (const shape of shapes) {
     ctx.beginPath();
-    for (let a = 0; a <= 72; a++) {
-      const t = (a / 72) * Math.PI * 2;
-      const [x, y] = P(Math.cos(t) * ring.radius, Math.sin(t) * ring.radius);
-      a ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
-    }
+    outline(shape, 72).forEach(([mx, my], i) => {
+      const [x, y] = P(mx, my);
+      i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+    });
+    ctx.closePath();
     ctx.stroke();
   }
 
@@ -455,7 +493,13 @@ function renderHistory() {
     const meta = document.createElement('span');
     meta.className = 'meta';
     meta.textContent = st
-      ? [`${st.count} shots`, `${st.total}/${st.count * 10}`, st.count > 1 ? `${st.group.toFixed(0)} mm group` : '']
+      ? [
+          getStyle(session.style).name,
+          `${st.count} shots`,
+          `${st.total}/${st.count * 10}`,
+          // a sheet-wide group only means something on a single-target style
+          getStyle(session.style).targets.length === 1 && st.count > 1 ? `${st.group.toFixed(0)} mm group` : '',
+        ]
           .filter(Boolean)
           .join(' · ')
       : 'empty';
@@ -473,9 +517,9 @@ function renderHistory() {
   $('sessionDetail').hidden = !selected;
   if (selected) {
     $('detailTitle').textContent = formatDate(selected.date);
-    renderStats($('detailStats'), selected.shots);
+    renderStats($('detailStats'), selected.shots, selected.style);
     renderShotTable($('detailTable'), selected.shots);
-    drawTargetDiagram($('historyDiagram'), selected.shots);
+    drawTargetDiagram($('historyDiagram'), selected.shots, selected.style);
   }
 }
 
@@ -589,6 +633,9 @@ bindCheckbox('shotSound', 'shotSound');
 bindCheckbox('debug', 'debug', applyDebug);
 bindPositiveInt('shotCount', 'shotCount');
 
+$('targetStyle').replaceChildren(...Object.values(STYLES).map((s) => new Option(s.name, s.id)));
+$('targetStyle').addEventListener('change', (e) => changeTargetStyle(e.target.value));
+
 $('timerButton').addEventListener('click', toggleTimer);
 $('undoShot').addEventListener('click', undoShot);
 $('clearShots').addEventListener('click', clearPage);
@@ -617,7 +664,7 @@ $('deleteSession').addEventListener('click', () => {
 });
 
 window.addEventListener('resize', () => {
-  if (!diagram.hidden) drawTargetDiagram(diagram, pageShots());
+  if (!diagram.hidden) drawTargetDiagram(diagram, pageShots(), settings.targetStyle);
   if (state.view === 'history') renderHistory();
 });
 window.addEventListener('beforeunload', (e) => {
@@ -630,6 +677,7 @@ navigator.mediaDevices?.addEventListener?.('devicechange', refreshCameraList);
 
 applySensitivity();
 applyDebug();
+applyTargetStyle();
 setCalibration(null);
 refreshCameraList();
 renderShoot();

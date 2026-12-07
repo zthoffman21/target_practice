@@ -31,7 +31,8 @@ function nearestTarget(style, x, y) {
   return index;
 }
 
-export function computeStats(shots) {
+// center: the target's aim point; mpi (group centre) is reported relative to it.
+export function computeStats(shots, center = [0, 0]) {
   const count = shots.length;
   if (!count) return null;
   let total = 0;
@@ -53,5 +54,16 @@ export function computeStats(shots) {
   }
   const meanRadius = shots.reduce((sum, s) => sum + Math.hypot(s.x - mx, s.y - my), 0) / count;
 
-  return { count, total, average: total / count, group, mpi: { x: mx, y: my }, meanRadius };
+  return { count, total, average: total / count, group, mpi: { x: mx - center[0], y: my - center[1] }, meanRadius };
+}
+
+// Stats per target, for styles with several targets: [{ index, name, center, stats }] for targets with shots.
+export function statsByTarget(shots, styleId) {
+  const style = getStyle(styleId);
+  return style.targets
+    .map((t, index) => {
+      const own = shots.filter((s) => s.target === index);
+      return { index, name: t.name, center: t.center, stats: computeStats(own, t.center) };
+    })
+    .filter((row) => row.stats);
 }

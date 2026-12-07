@@ -23,19 +23,20 @@
 
   <script type="module">
     import { targetSvgMarkup } from '../js/targetSvg.js';
-    import { PAPER, ANCHOR_SIZE, ANCHORS } from '../js/targetSpec.js';
+    import { PAPER, ANCHOR_SIZE, ANCHORS, getStyle } from '../js/targetSpec.js';
 
     const FLASH_MS = 120;
     const GAP_MIN_MS = 1500;
     const GAP_MAX_MS = 3000;
-    const SPREAD_MM = 25; // standard deviation of shot distance from the bullseye
+    // ?style=multi or ?style=body; anything else is the round target.
+    const style = getStyle(new URLSearchParams(location.search).get('style'));
     const EDGE_MM = 8; // keep shots this far inside the paper edge
     const ANCHOR_CLEAR_MM = 5; // and this far from the anchor squares
 
     const cx = PAPER.width / 2;
     const cy = PAPER.height / 2;
     const svg = document.getElementById('target');
-    svg.innerHTML = targetSvgMarkup() +
+    svg.innerHTML = targetSvgMarkup(style.id) +
       `<defs><radialGradient id="laser">
         <stop offset="0" stop-color="#fff"/>
         <stop offset="0.35" stop-color="#ff2020"/>
@@ -52,13 +53,14 @@
       return !ANCHORS.some(([ax, ay]) => Math.abs(x - ax) < half && Math.abs(y - ay) < half);
     }
 
-    // Offset from the bullseye in mm, clustered toward the centre with occasional misses.
+    // Offset from the sheet centre in mm: aimed at a random target, clustered toward its centre with occasional misses.
     function pickShot() {
       for (;;) {
-        const r = Math.abs(gaussian()) * SPREAD_MM;
+        const [ax, ay] = style.targets[Math.floor(Math.random() * style.targets.length)].center;
+        const r = Math.abs(gaussian()) * style.spread;
         const a = Math.random() * 2 * Math.PI;
-        const x = r * Math.cos(a);
-        const y = r * Math.sin(a);
+        const x = ax + r * Math.cos(a);
+        const y = ay + r * Math.sin(a);
         if (allowed(x, y)) return [x, y];
       }
     }

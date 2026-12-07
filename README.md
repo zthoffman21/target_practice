@@ -24,7 +24,7 @@ Shots, settings, and calibration are stored separately on each device. To move s
 
 ## Using it
 
-1. **Print the target.** Open `target.html` and print at 100% / Actual size. The scale bar should measure exactly 100 mm.
+1. **Pick and print the target.** On the Setup tab, choose a **Target**: Round, Multi (5 oval targets), or Body silhouette (torso and head rings). Then open the printable target and print at 100% / Actual size. The scale bar should measure exactly 100 mm. The print page also has a Target dropdown. Each saved session remembers its target; changing the target starts a new session.
 2. **Set up the camera.** Mount the camera or phone so it can see the whole sheet, including all 4 black squares. Off-angle is fine. A steady mount matters most.
 3. **Calibrate.** On the Setup tab, tap Calibrate, then tap the squares in order: top-left, top-right, bottom-right, bottom-left. The green rings drawn over the video should line up with the printed rings. Calibrate again whenever the camera or paper moves.
 4. **Tune detection.** Flash the laser on the paper. The meter bar should stay left of the white line while idle and jump past it on each flash. If shots are missed, raise the sensitivity. If shots appear on their own, lower it.
@@ -41,12 +41,12 @@ Shots, settings, and calibration are stored separately on each device. To move s
 | File | Purpose |
 | --- | --- |
 | `index.html`, `css/style.css`, `js/main.js` | App shell, UI, wiring |
-| `target.html` | Printable target, drawn from `js/targetSpec.js` |
-| `js/targetSpec.js` | Target geometry in mm: rings and anchor squares |
+| `target.html` | Printable target (any style), drawn by `js/targetSvg.js` |
+| `js/targetSpec.js` | Target styles in mm: scoring zones, drawing, anchor squares |
 | `js/camera.js` | Camera picking and opening |
 | `js/calibration.js`, `js/homography.js` | Tap-to-calibrate and the camera → paper perspective map |
 | `js/detector.js` | Laser flash detection (works for red or green) |
-| `js/scoring.js` | Ring score, group size, group center |
+| `js/scoring.js` | Zone score, which target a shot belongs to, group size and center |
 | `js/timer.js` | Random 3–5 s start delay, start/stop beeps, sounds |
 | `js/draw.js` | Top-down target diagram with hits |
 | `js/storage.js` | Settings, calibration, and sessions in localStorage |
