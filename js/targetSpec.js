@@ -1,17 +1,22 @@
-// All target geometry is in millimetres. Origin is the sheet centre, +x right, +y down.
+// All target geometry is in millimetres. Origin is the target centre, +x right, +y down.
 // target.html prints from these numbers and scoring reads them, so they always agree.
 
-export const PAPER = { width: 215.9, height: 279.4 }; // US Letter
+export const PAPER = { width: 215.9, height: 279.4 }; // one US Letter sheet
+
+// A 4-sheet target is the 1-sheet design at twice the size, printed as 2 × 2 tiles that overlap at the seams.
+const FOUR_SHEET_SCALE = 2;
+export const OVERLAP = 10; // each tile prints this far past a seam
+export const SEAM_MARGIN = 12; // paper left unprinted at every edge of a tile (printers cannot print to the edge)
 
 export const ANCHOR_SIZE = 20;
 
-// Anchor square centres, in the order the user taps them during calibration. Shared by every style.
+// Anchor square centres on a 1-sheet target, in the order the user taps them during calibration.
+// Each style carries its own `anchors` and `anchorSize`: these values, scaled for the 4-sheet styles.
 export const ANCHORS = [[-80, -110], [80, -110], [80, 110], [-80, 110]];
 export const ANCHOR_NAMES = ['top-left', 'top-right', 'bottom-right', 'bottom-left'];
 
 // Round target scoring rings, innermost first. 10 ring is 22 mm across, each ring adds 11 mm of radius.
 export const RINGS = [10, 9, 8, 7, 6, 5].map((score, i) => ({ score, radius: 11 * (i + 1) }));
-export const OUTER_RADIUS = RINGS[RINGS.length - 1].radius;
 
 // ---------- Shapes ----------
 // circle {cx, cy, r} | ellipse {cx, cy, rx, ry} | oval {cx, cy, rx, ry, n} | stadium {cx, cy, w, h} | polygon {points}
@@ -102,6 +107,8 @@ function pointInPolygon(x, y, poly) {
 //   art:     drawing primitives, in paint order. Shapes reuse the zone objects, so drawing and scoring agree.
 //            { draw: shape, fill?, stroke?, width? } | { text, x, y, size, fill, weight? }
 //   spread:  demo shot spread (mm, standard deviation) around a random target centre
+//   base, sheets, scale, anchors, anchorSize, paper: the print layout, added below. `base` is the id of the
+//            1-sheet design, `sheets` is 1 or 4, and `paper` is the size of the assembled target.
 
 const label = (x, y, size, fill, text, weight = 400) => ({ text, x, y, size, fill, weight });
 
@@ -168,7 +175,7 @@ function multiStyle() {
 }
 
 // Head-and-shoulders silhouette (after common B-27 style targets), symmetric about x = 0.
-// It fills the space between the title and the scale bar, keeping >= 10 mm clear of the calibration squares.
+// It fills the space between the top squares and the scale bar, keeping >= 10 mm clear of the calibration squares.
 const NECK_SPLIT = [16, -35]; // where the neck flares into the shoulders: hits above count as Head
 const HEAD_CENTER = [0, -69];
 const TORSO_CENTER = [0, 30];
@@ -234,9 +241,86 @@ function bodyStyle() {
   };
 }
 
-export const STYLES = Object.fromEntries([roundStyle(), multiStyle(), bodyStyle()].map((s) => [s.id, s]));
+const oneSheet = (style) => ({ ...style, base: style.id, sheets: 1, scale: 1, anchors: ANCHORS, anchorSize: ANCHOR_SIZE, paper: PAPER });
+
+// The same design at FOUR_SHEET_SCALE. Shapes are copied, never changed in place, and a shape used in several
+// places (a zone that is also drawn, the silhouette behind `within`) stays one shared object in the copy.
+function fourSheets(base) {
+  const k = FOUR_SHEET_SCALE;
+  const copies = new Map();
+  const scaled = (shape) => {
+    if (!shape) return shape;
+    if (copies.has(shape)) return copies.get(shape);
+    const copy = { ...shape };
+    copies.set(shape, copy);
+    for (const key of ['cx', 'cy', 'r', 'rx', 'ry', 'w', 'h']) if (key in shape) copy[key] = shape[key] * k;
+    if (shape.points) copy.points = shape.points.map(([x, y]) => [x * k, y * k]);
+    if (shape.within) copy.within = scaled(shape.within);
+    return copy;
+  };
+  const style = {
+    ...base,
+    id: styleId(base.id, 4),
+    name: `${base.name} · 4 sheets`,
+    targets: base.targets.map((t) => ({ ...t, center: t.center.map((v) => v * k) })),
+    zones: base.zones.map(scaled),
+    art: base.art.map((item) =>
+      item.text !== undefined
+        ? { ...item, x: item.x * k, y: item.y * k, size: item.size * k }
+        : { ...item, draw: scaled(item.draw), ...(item.width && { width: item.width * k }) },
+    ),
+    spread: base.spread * k,
+    sheets: 4,
+    scale: k,
+    anchors: base.anchors.map(([x, y]) => [x * k, y * k]),
+    anchorSize: base.anchorSize * k,
+    paper: { width: 2 * (PAPER.width - SEAM_MARGIN - OVERLAP), height: 2 * (PAPER.height - SEAM_MARGIN - OVERLAP) },
+  };
+  if (base.silhouette) style.silhouette = scaled(base.silhouette);
+  return style;
+}
+
+// The id a session stores: the 1-sheet design's id, with a suffix for the 4-sheet version.
+export function styleId(base, sheets) {
+  return Number(sheets) === 4 ? `${base}-2x` : base;
+}
+
+// The 1-sheet designs (what the Target dropdowns list). getStyle also finds their 4-sheet versions.
+export const STYLES = Object.fromEntries([roundStyle(), multiStyle(), bodyStyle()].map((s) => [s.id, oneSheet(s)]));
 export const DEFAULT_STYLE = 'round';
+const FOUR_SHEET_STYLES = Object.fromEntries(Object.values(STYLES).map((s) => [styleId(s.id, 4), fourSheets(s)]));
 
 export function getStyle(id) {
-  return Object.hasOwn(STYLES, id) ? STYLES[id] : STYLES[DEFAULT_STYLE];
+  if (Object.hasOwn(STYLES, id)) return STYLES[id];
+  return Object.hasOwn(FOUR_SHEET_STYLES, id) ? FOUR_SHEET_STYLES[id] : STYLES[DEFAULT_STYLE];
+}
+
+// ---------- Sheets ----------
+// How a style prints: one entry per sheet of paper, in print order.
+//   view: the whole sheet as a rectangle in target mm
+//   clip: the part of the target printed on it
+//   col, row: 0 or 1, the tile's place in the assembled target
+//   cut: the seam lines to cut along, so this tile can lie over its neighbours (the print page's assembly
+//        steps say the same in words; nothing is drawn from it)
+// On a 4-sheet target each tile prints its quarter plus OVERLAP past both seams. The top-left tile goes over
+// the top-right, the bottom-left over the bottom-right, then the top row over the bottom row.
+const TILES = [
+  { name: 'top-left', col: 0, row: 0, cut: ['right', 'bottom'] },
+  { name: 'top-right', col: 1, row: 0, cut: ['bottom'] },
+  { name: 'bottom-left', col: 0, row: 1, cut: ['right'] },
+  { name: 'bottom-right', col: 1, row: 1, cut: [] },
+];
+
+export function sheetTiles(style) {
+  const { width, height } = PAPER;
+  if (style.sheets === 1) {
+    const view = { x: -width / 2, y: -height / 2, width, height };
+    return [{ name: 'sheet', col: 0, row: 0, cut: [], view, clip: view }];
+  }
+  const pastSeam = SEAM_MARGIN + OVERLAP; // paper beyond a seam: the overlap, then the unprinted margin
+  return TILES.map((tile) => {
+    const view = { x: tile.col ? -pastSeam : pastSeam - width, y: tile.row ? -pastSeam : pastSeam - height, width, height };
+    const clip = { x: view.x + SEAM_MARGIN, y: view.y + SEAM_MARGIN, width: width - 2 * SEAM_MARGIN, height: height - 2 * SEAM_MARGIN };
+    return { ...tile, view, clip };
+  });
 }

@@ -2,7 +2,7 @@ import { listCameras, openCamera, currentDeviceId, setExposureLocked } from './c
 import { createCalibration, isValidQuad, snapToAnchor } from './calibration.js';
 import { applyHomography } from './homography.js';
 import { LaserDetector } from './detector.js';
-import { ANCHOR_NAMES, STYLES, getStyle, outline } from './targetSpec.js';
+import { ANCHOR_NAMES, STYLES, getStyle, styleId, outline } from './targetSpec.js';
 import { scoreShot, computeStats, statsByTarget } from './scoring.js';
 import { ShotTimer, unlockAudio, playClick } from './timer.js';
 import { drawTargetDiagram } from './draw.js';
@@ -152,7 +152,7 @@ function finishCalibration() {
     drawOverlay();
     return;
   }
-  const cal = createCalibration(points, video.videoWidth, video.videoHeight);
+  const cal = createCalibration(points, video.videoWidth, video.videoHeight, getStyle(settings.targetStyle));
   store.saveCalibration(cal);
   setCalibration(cal);
   showBanner('Calibrated. Check that the green rings line up with the printed rings.', 4000);
@@ -163,19 +163,22 @@ function setCalibration(cal) {
   detector.setRegion(cal ? cal.points : null);
   $('calibStatus').textContent = cal
     ? 'Calibrated. If the camera or paper moves, calibrate again.'
-    : 'Not calibrated. Frame the whole printed sheet, then tap Calibrate.';
+    : 'Not calibrated. Frame the whole printed target, then tap Calibrate.';
   drawOverlay();
 }
 
-// Reuses the saved calibration when the camera resolution only scaled (same aspect ratio).
+// Reuses the saved calibration when the camera resolution only scaled (same aspect ratio)
+// and it was made on the current size of target (calibrations saved before sizes existed are 1-sheet).
 function restoreCalibration() {
   const saved = store.loadCalibration();
+  const style = getStyle(settings.targetStyle);
   const vw = video.videoWidth;
   const vh = video.videoHeight;
   if (!saved?.points?.length || !saved.width || !saved.height) return setCalibration(null);
+  if ((saved.sheets ?? 1) !== style.sheets) return setCalibration(null);
   if (Math.abs(saved.width / saved.height - vw / vh) > 0.01) return setCalibration(null);
   const k = vw / saved.width;
-  setCalibration(createCalibration(saved.points.map(([x, y]) => [x * k, y * k]), vw, vh));
+  setCalibration(createCalibration(saved.points.map(([x, y]) => [x * k, y * k]), vw, vh, style));
 }
 
 // ---------- Shots ----------
@@ -254,20 +257,30 @@ function newSession() {
   return true;
 }
 
-// A session has one target style, so changing it starts a new session.
+// A session has one target style (design and size), so changing either starts a new session.
+// The two sizes have different anchor squares, so changing size also drops the calibration.
 function changeTargetStyle(id) {
-  const select = $('targetStyle');
-  if (id !== settings.targetStyle && !newSession()) {
-    select.value = settings.targetStyle;
+  const previous = getStyle(settings.targetStyle);
+  if (id !== previous.id && !newSession()) {
+    applyTargetStyle(); // put the dropdowns back
     return;
   }
-  settings.targetStyle = getStyle(id).id;
+  const style = getStyle(id);
+  settings.targetStyle = style.id;
   store.saveSettings(settings);
+  if (style.sheets !== previous.sheets) {
+    state.tapping = null;
+    hideBanner();
+    store.clearCalibration();
+    setCalibration(null);
+  }
   applyTargetStyle();
 }
 
 function applyTargetStyle() {
-  $('targetStyle').value = settings.targetStyle;
+  const style = getStyle(settings.targetStyle);
+  $('targetStyle').value = style.base;
+  $('targetSize').value = style.sheets;
   $('printLink').href = `target.html?style=${settings.targetStyle}`;
   renderShoot();
   updateStageMode();
@@ -433,10 +446,23 @@ function drawOverlay() {
   ctx.closePath();
   ctx.stroke();
 
+  // 4-sheet target: where the two seams should be, to compare with the paper edges in the video.
+  const style = getStyle(settings.targetStyle);
+  if (style.sheets === 4) {
+    const [ax, ay] = style.anchors[2];
+    ctx.setLineDash([6 * lw, 6 * lw]);
+    ctx.beginPath();
+    ctx.moveTo(...P(0, -ay));
+    ctx.lineTo(...P(0, ay));
+    ctx.moveTo(...P(-ax, 0));
+    ctx.lineTo(...P(ax, 0));
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
   // Scoring outlines of the current style (rings and, for the body, the silhouette), mapped onto the video.
   ctx.strokeStyle = 'rgba(80, 255, 120, 0.55)';
   ctx.lineWidth = 1.5 * lw;
-  const style = getStyle(settings.targetStyle);
   const shapes = style.zones.filter((z) => z.shape !== 'polygon');
   if (style.silhouette) shapes.push(style.silhouette);
   for (const shape of shapes) {
@@ -634,7 +660,9 @@ bindCheckbox('debug', 'debug', applyDebug);
 bindPositiveInt('shotCount', 'shotCount');
 
 $('targetStyle').replaceChildren(...Object.values(STYLES).map((s) => new Option(s.name, s.id)));
-$('targetStyle').addEventListener('change', (e) => changeTargetStyle(e.target.value));
+const pickedStyle = () => changeTargetStyle(styleId($('targetStyle').value, $('targetSize').value));
+$('targetStyle').addEventListener('change', pickedStyle);
+$('targetSize').addEventListener('change', pickedStyle);
 
 $('timerButton').addEventListener('click', toggleTimer);
 $('undoShot').addEventListener('click', undoShot);

@@ -1,4 +1,4 @@
-import { getStyle, outline, RINGS, OUTER_RADIUS } from './targetSpec.js';
+import { getStyle, outline } from './targetSpec.js';
 import { computeStats, statsByTarget } from './scoring.js';
 
 // Clean top-down drawing of the target with numbered hits and group centres (blue crosses):
@@ -16,7 +16,7 @@ export function drawTargetDiagram(canvas, shots, styleId) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, cw, ch);
 
-  const { k, ox, oy } = style.id === 'round' ? drawRound(ctx, cw, ch, shots) : drawStyle(ctx, cw, ch, shots, style);
+  const { k, ox, oy } = style.base === 'round' ? drawRound(ctx, cw, ch, shots, style) : drawStyle(ctx, cw, ch, shots, style);
   const X = (x) => ox + x * k;
   const Y = (y) => oy + y * k;
 
@@ -58,10 +58,12 @@ export function drawTargetDiagram(canvas, shots, styleId) {
 }
 
 // Round target: the original diagram (square view centred on the bull, numbered rings, 9 px minimum labels).
-function drawRound(ctx, cw, ch, shots) {
+function drawRound(ctx, cw, ch, shots, style) {
+  const rings = style.zones; // circles, innermost (the 10) first
   const size = Math.min(cw, ch);
-  let extent = OUTER_RADIUS + 8;
-  for (const s of shots) extent = Math.max(extent, Math.abs(s.x) + 8, Math.abs(s.y) + 8);
+  const pad = 8 * style.scale;
+  let extent = rings[rings.length - 1].r + pad;
+  for (const s of shots) extent = Math.max(extent, Math.abs(s.x) + pad, Math.abs(s.y) + pad);
   const k = size / (2 * extent);
   const ox = cw / 2;
   const oy = ch / 2;
@@ -73,23 +75,23 @@ function drawRound(ctx, cw, ch, shots) {
   ctx.fillStyle = '#f4f1ea';
   ctx.fillRect(ox - size / 2, oy - size / 2, size, size);
   ctx.fillStyle = '#111';
-  circle(0, 0, RINGS[0].radius * k);
+  circle(0, 0, rings[0].r * k);
   ctx.fill();
   ctx.strokeStyle = '#222';
   ctx.lineWidth = 1;
-  for (const ring of RINGS) {
-    circle(0, 0, ring.radius * k);
+  for (const ring of rings) {
+    circle(0, 0, ring.r * k);
     ctx.stroke();
   }
 
   ctx.fillStyle = '#666';
-  ctx.font = `${Math.max(9, 4 * k)}px system-ui, sans-serif`;
+  ctx.font = `${Math.max(9, 4 * style.scale * k)}px system-ui, sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  for (let i = 1; i < RINGS.length; i++) {
-    const r = ((RINGS[i - 1].radius + RINGS[i].radius) / 2) * k;
-    ctx.fillText(RINGS[i].score, ox - r, oy);
-    ctx.fillText(RINGS[i].score, ox + r, oy);
+  for (let i = 1; i < rings.length; i++) {
+    const r = ((rings[i - 1].r + rings[i].r) / 2) * k;
+    ctx.fillText(rings[i].score, ox - r, oy);
+    ctx.fillText(rings[i].score, ox + r, oy);
   }
   return { k, ox, oy };
 }
@@ -105,7 +107,7 @@ function drawStyle(ctx, cw, ch, shots, style) {
   };
   for (const item of style.art) if (item.draw) for (const [x, y] of outline(item.draw)) grow(x, y);
   for (const s of shots) grow(s.x, s.y);
-  const pad = 8;
+  const pad = 8 * style.scale;
   const k = Math.min(cw / (x1 - x0 + 2 * pad), ch / (y1 - y0 + 2 * pad));
   const ox = cw / 2 - ((x0 + x1) / 2) * k;
   const oy = ch / 2 - ((y0 + y1) / 2) * k;

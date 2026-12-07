@@ -1,14 +1,15 @@
 import { computeHomography } from './homography.js';
-import { ANCHORS } from './targetSpec.js';
 
-// points: the 4 anchor centres in video pixels, in ANCHORS order.
-export function createCalibration(points, width, height) {
+// points: the 4 anchor centres in video pixels, in the order of style.anchors.
+// sheets records which size of target was calibrated: the two sizes have different anchors.
+export function createCalibration(points, width, height, style) {
   return {
     points,
     width,
     height,
-    toTarget: computeHomography(points, ANCHORS),
-    toVideo: computeHomography(ANCHORS, points),
+    sheets: style.sheets,
+    toTarget: computeHomography(points, style.anchors),
+    toVideo: computeHomography(style.anchors, points),
   };
 }
 
@@ -23,7 +24,7 @@ export function isValidQuad(points) {
   return true;
 }
 
-const snapCanvas = document.createElement('canvas');
+let snapCanvas = null; // made on first use, so this module also loads where there is no document
 
 // Moves a rough tap onto the centroid of the dark anchor square under it.
 export function snapToAnchor(video, x, y) {
@@ -36,6 +37,7 @@ export function snapToAnchor(video, x, y) {
   const h = Math.min(vh, Math.round(y + r)) - y0;
   if (w < 4 || h < 4) return [x, y];
 
+  snapCanvas ??= document.createElement('canvas');
   snapCanvas.width = w;
   snapCanvas.height = h;
   const ctx = snapCanvas.getContext('2d', { willReadFrequently: true });

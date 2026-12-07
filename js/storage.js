@@ -51,8 +51,8 @@ export function loadCalibration() {
   return read(KEYS.calibration, null);
 }
 
-export function saveCalibration({ points, width, height }) {
-  write(KEYS.calibration, { points, width, height });
+export function saveCalibration({ points, width, height, sheets }) {
+  write(KEYS.calibration, { points, width, height, sheets });
 }
 
 export function clearCalibration() {
@@ -99,7 +99,7 @@ export function importSessions(data) {
 const num = (v, fallback = 0) => (Number.isFinite(Number(v)) ? Number(v) : fallback);
 const numOrNull = (v) => (v == null || !Number.isFinite(Number(v)) ? null : Number(v));
 
-function normalizeSession(raw) {
+export function normalizeSession(raw) {
   if (!raw || !Array.isArray(raw.shots)) return null;
   const date = new Date(raw.date);
   const style = getStyle(raw.style); // sessions from before target styles are round
