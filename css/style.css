@@ -163,7 +163,6 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
   font-variant-numeric: tabular-nums;
 }
 .timer-status.waiting { color: var(--warn); }
-.timer-status.late { color: var(--danger); }
 
 .seg { display: flex; padding: 2px; background: var(--bg); border-radius: 8px; }
 .seg button { min-height: 32px; padding: 4px 12px; border: 0; background: transparent; color: var(--muted); }
@@ -181,7 +180,6 @@ table.shots { width: 100%; border-collapse: collapse; font-variant-numeric: tabu
 .shots th { position: sticky; top: 0; background: var(--surface-2); font-size: 12px; font-weight: 500; color: var(--muted); }
 .shots tr + tr td { border-top: 1px solid var(--border); }
 .shots .string-row td { background: var(--surface); font-size: 12px; color: var(--muted); text-align: left; }
-.shots td.late { color: var(--danger); }
 .shots td.empty { color: var(--muted); text-align: center; }
 
 .sessions { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }

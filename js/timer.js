@@ -1,4 +1,7 @@
-// Shot timer: random delay, start beep, optional par beep. Audio needs a user tap first on iOS.
+// Shot timer: random 3–5 s delay, start beep, stop beep. Audio needs a user tap first on iOS.
+
+const DELAY_MIN = 3;
+const DELAY_MAX = 5;
 
 let audioCtx = null;
 
@@ -24,51 +27,43 @@ function tone(freq, duration, { type = 'square', gain = 0.25, at = 0 } = {}) {
 }
 
 export const playStartBeep = () => tone(2200, 0.35);
-export const playParBeep = () => {
+export const playStopBeep = () => {
   tone(1400, 0.15);
   tone(1400, 0.15, { at: 0.2 });
 };
 export const playClick = () => tone(900, 0.05, { type: 'triangle', gain: 0.3 });
 
 export class ShotTimer {
-  constructor({ onBeep, onPar, onChange } = {}) {
+  constructor({ onBeep, onChange } = {}) {
     this.onBeep = onBeep;
-    this.onPar = onPar;
     this.onChange = onChange;
     this.state = 'idle'; // idle | waiting | running
     this.beepAt = null;
-    this.par = 0;
-    this.timeouts = [];
+    this.timeout = null;
   }
 
-  start({ delayMin, delayMax, par }) {
+  start() {
     this.cancel();
-    const lo = Math.max(0, Math.min(delayMin, delayMax));
-    const hi = Math.max(lo, delayMin, delayMax);
-    const delay = lo + Math.random() * (hi - lo);
-    this.par = par > 0 ? par : 0;
+    const delay = DELAY_MIN + Math.random() * (DELAY_MAX - DELAY_MIN);
     this.setState('waiting');
-    this.timeouts.push(
-      setTimeout(() => {
-        playStartBeep();
-        this.beepAt = performance.now();
-        this.setState('running');
-        this.onBeep?.(this.beepAt);
-        if (this.par) {
-          this.timeouts.push(
-            setTimeout(() => {
-              playParBeep();
-              this.onPar?.();
-            }, this.par * 1000),
-          );
-        }
-      }, delay * 1000),
-    );
+    this.timeout = setTimeout(() => {
+      playStartBeep();
+      this.beepAt = performance.now();
+      this.setState('running');
+      this.onBeep?.(this.beepAt);
+    }, delay * 1000);
+  }
+
+  // The string is complete: stop beep, back to idle.
+  finish() {
+    if (this.state !== 'running') return;
+    playStopBeep();
+    this.setState('idle');
   }
 
   cancel() {
-    this.timeouts.forEach(clearTimeout);
-    this.timeouts = [];
+    clearTimeout(this.timeout);
+    this.timeout = null;
     this.setState('idle');
   }
 

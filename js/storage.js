@@ -12,9 +12,7 @@ export const DEFAULT_SETTINGS = {
   sensitivity: 60,
   shotSound: true,
   debug: false,
-  delayMin: 2,
-  delayMax: 4,
-  par: 0,
+  shotCount: 5, // timed string stops after this many shots
 };
 
 function read(key, fallback) {
@@ -109,7 +107,6 @@ function normalizeSession(raw) {
       t: numOrNull(s.t),
       split: numOrNull(s.split),
       timed: !!s.timed,
-      late: !!s.late,
     })),
   };
 }

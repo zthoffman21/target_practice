@@ -206,14 +206,17 @@ function addShot(vx, vy) {
     t: t === null ? null : round(t, 3),
     split: t !== null && prev ? round(t - prev.t, 3) : null,
     timed: state.stringTimed,
-    late: state.stringTimed && t !== null && timer.par > 0 && t > timer.par,
   };
   state.shots.push(shot);
   state.dirty = true;
   if (settings.shotSound) playClick();
   showBanner(`#${state.shots.length}  ·  ${shot.score || 'Miss'}`, 1200);
   renderShoot();
+  if (timer.state === 'running' && timedShotCount() >= settings.shotCount) finishString();
 }
+
+// Shots in the current timed string fired after the start beep (early shots don't count).
+const timedShotCount = () => state.shots.filter((s) => s.string === state.string && s.timed && s.t !== null).length;
 
 function undoShot() {
   if (!state.shots.length) return;
@@ -224,13 +227,13 @@ function undoShot() {
 
 function clearShots() {
   if (state.dirty && state.shots.length && !confirm(`Clear ${state.shots.length} unsaved shots?`)) return;
-  timer.cancel();
   state.shots = [];
   state.string = 0;
   state.stringStart = null;
   state.stringTimed = false;
   state.sessionId = null;
   state.dirty = false;
+  timer.cancel(); // after the reset, so the timer display goes back to "Ready"
   renderShoot();
 }
 
@@ -252,12 +255,21 @@ function toggleTimer() {
     state.string += 1;
     state.stringStart = null;
     state.stringTimed = true;
-    timer.start({ delayMin: settings.delayMin, delayMax: settings.delayMax, par: settings.par });
+    timer.start();
   } else {
     timer.cancel();
-    state.stringTimed = false;
-    state.stringStart = null;
+    endTimedString();
   }
+}
+
+function finishString() {
+  endTimedString();
+  timer.finish();
+}
+
+function endTimedString() {
+  state.stringTimed = false;
+  state.stringStart = null;
 }
 
 let timerLoop = false;
@@ -274,9 +286,8 @@ function startTimerLoop() {
       el.textContent = 'Stand by…';
       el.className = 'timer-status waiting';
     } else {
-      const t = timer.elapsed();
-      el.textContent = t.toFixed(2);
-      el.className = 'timer-status' + (timer.par && t > timer.par ? ' late' : '');
+      el.textContent = timer.elapsed().toFixed(2);
+      el.className = 'timer-status';
     }
     requestAnimationFrame(tick);
   };
@@ -328,7 +339,7 @@ function renderShotTable(table, shots) {
     }
     const time = s.t === null ? (s.timed ? 'early' : '–') : s.t.toFixed(2);
     const split = s.split === null ? '–' : s.split.toFixed(2);
-    html += `<tr><td>${i + 1}</td><td>${s.score || 'M'}</td><td class="${s.late ? 'late' : ''}">${time}</td><td>${split}</td></tr>`;
+    html += `<tr><td>${i + 1}</td><td>${s.score || 'M'}</td><td>${time}</td><td>${split}</td></tr>`;
   });
   if (!shots.length) html += '<tr><td colspan="4" class="empty">No shots yet</td></tr>';
   table.innerHTML = html + '</tbody>';
@@ -473,12 +484,12 @@ async function importSessionsFile(file) {
 
 // ---------- Settings ----------
 
-function bindNumber(id, key) {
+function bindPositiveInt(id, key) {
   const el = $(id);
   el.value = settings[key];
   el.addEventListener('change', () => {
-    const v = parseFloat(el.value);
-    settings[key] = Number.isFinite(v) && v >= 0 ? v : store.DEFAULT_SETTINGS[key];
+    const v = parseInt(el.value, 10);
+    settings[key] = Number.isFinite(v) && v >= 1 ? v : store.DEFAULT_SETTINGS[key];
     el.value = settings[key];
     store.saveSettings(settings);
   });
@@ -560,9 +571,7 @@ sens.addEventListener('change', () => store.saveSettings(settings));
 bindCheckbox('lockExposure', 'lockExposure', () => setExposureLocked(settings.lockExposure));
 bindCheckbox('shotSound', 'shotSound');
 bindCheckbox('debug', 'debug', applyDebug);
-bindNumber('delayMin', 'delayMin');
-bindNumber('delayMax', 'delayMax');
-bindNumber('par', 'par');
+bindPositiveInt('shotCount', 'shotCount');
 
 $('timerButton').addEventListener('click', toggleTimer);
 $('undoShot').addEventListener('click', undoShot);
