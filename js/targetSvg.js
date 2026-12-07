@@ -1,9 +1,10 @@
-// Builds the target's SVG markup in millimetre units (viewBox "0 0 PAPER.width PAPER.height").
+// Builds a target's SVG markup in millimetre units (viewBox "0 0 PAPER.width PAPER.height").
 // Shared by the printable target and the on-screen demo so they always match.
 
-import { PAPER, ANCHOR_SIZE, ANCHORS, RINGS } from './targetSpec.js';
+import { PAPER, ANCHOR_SIZE, ANCHORS, getStyle, outline } from './targetSpec.js';
 
-export function targetSvgMarkup() {
+export function targetSvgMarkup(styleId) {
+  const style = getStyle(styleId);
   const cx = PAPER.width / 2;
   const cy = PAPER.height / 2;
   const text = (x, y, size, fill, content, weight = 400) =>
@@ -14,15 +15,16 @@ export function targetSvgMarkup() {
     svg += `<rect x="${cx + x - ANCHOR_SIZE / 2}" y="${cy + y - ANCHOR_SIZE / 2}" width="${ANCHOR_SIZE}" height="${ANCHOR_SIZE}" fill="#000"/>`;
   }
 
-  svg += `<circle cx="${cx}" cy="${cy}" r="${RINGS[0].radius}" fill="#000"/>`;
-  for (const ring of RINGS) {
-    svg += `<circle cx="${cx}" cy="${cy}" r="${ring.radius}" fill="none" stroke="#000" stroke-width="0.5"/>`;
+  for (const item of style.art) {
+    if (item.text !== undefined) {
+      svg += text(cx + item.x, cy + item.y, item.size, item.fill, item.text, item.weight);
+    } else {
+      const paint = item.stroke
+        ? `fill="${item.fill ?? 'none'}" stroke="${item.stroke}" stroke-width="${item.width}"`
+        : `fill="${item.fill}"`;
+      svg += shapeSvg(item.draw, cx, cy, paint);
+    }
   }
-  for (let i = 1; i < RINGS.length; i++) {
-    const r = (RINGS[i - 1].radius + RINGS[i].radius) / 2;
-    svg += text(cx - r, cy, 4, '#555', RINGS[i].score) + text(cx + r, cy, 4, '#555', RINGS[i].score);
-  }
-  svg += text(cx, cy, 4, '#fff', '10', 700);
 
   const topY = cy + ANCHORS[0][1];
   svg += text(cx, topY - 3, 6, '#000', 'LASER TARGET', 700);
@@ -34,3 +36,21 @@ export function targetSvgMarkup() {
 
   return svg;
 }
+
+function shapeSvg(s, ox, oy, paint) {
+  switch (s.shape) {
+    case 'circle':
+      return `<circle cx="${ox + s.cx}" cy="${oy + s.cy}" r="${s.r}" ${paint}/>`;
+    case 'ellipse':
+      return `<ellipse cx="${ox + s.cx}" cy="${oy + s.cy}" rx="${s.rx}" ry="${s.ry}" ${paint}/>`;
+    case 'stadium':
+      return `<rect x="${ox + s.cx - s.w / 2}" y="${oy + s.cy - s.h / 2}" width="${s.w}" height="${s.h}" rx="${s.w / 2}" ry="${s.w / 2}" ${paint}/>`;
+    case 'oval':
+      return `<polygon points="${outline(s, 180).map(([x, y]) => `${round(ox + x)},${round(oy + y)}`).join(' ')}" ${paint}/>`;
+    case 'polygon':
+      return `<polygon points="${s.points.map(([x, y]) => `${round(ox + x)},${round(oy + y)}`).join(' ')}" ${paint}/>`;
+  }
+  return '';
+}
+
+const round = (v) => Math.round(v * 100) / 100;

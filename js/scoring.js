@@ -1,10 +1,34 @@
-import { RINGS } from './targetSpec.js';
+import { getStyle, contains } from './targetSpec.js';
 
-// x, y in target mm. 0 means a miss.
-export function scoreFor(x, y) {
-  const r = Math.hypot(x, y);
-  const ring = RINGS.find((ring) => r <= ring.radius);
-  return ring ? ring.score : 0;
+// x, y in target mm. Returns { score, target }: score 0 is a miss; target is the index into style.targets
+// the shot belongs to (the zone's target, or the nearest target centre for misses and shared zones).
+export function scoreShot(x, y, styleId) {
+  const style = getStyle(styleId);
+  let best = null;
+  for (const zone of style.zones) {
+    if (!contains(zone, x, y)) continue;
+    if (zone.within && !contains(zone.within, x, y)) continue;
+    if (!best || zone.score > best.score) best = zone;
+  }
+  const target = best?.target ?? nearestTarget(style, x, y);
+  return { score: best ? best.score : 0, target };
+}
+
+export function scoreFor(x, y, styleId) {
+  return scoreShot(x, y, styleId).score;
+}
+
+function nearestTarget(style, x, y) {
+  let index = 0;
+  let bestD = Infinity;
+  style.targets.forEach(({ center: [cx, cy] }, i) => {
+    const d = Math.hypot(x - cx, y - cy);
+    if (d < bestD) {
+      bestD = d;
+      index = i;
+    }
+  });
+  return index;
 }
 
 export function computeStats(shots) {
