@@ -4,7 +4,7 @@ import { applyHomography } from './homography.js';
 import { LaserDetector } from './detector.js';
 import { ANCHOR_NAMES, STYLES, getStyle, styleId, outline } from './targetSpec.js';
 import { scoreShot, computeStats, statsByTarget } from './scoring.js';
-import { ShotTimer, unlockAudio, playClick } from './timer.js';
+import { ShotTimer, unlockAudio, playClick, primeSpeech, speak } from './timer.js';
 import { drawTargetDiagram } from './draw.js';
 import * as store from './storage.js';
 
@@ -24,6 +24,7 @@ const state = {
   string: 0,
   stringStart: null,
   stringTimed: false,
+  calledTarget: null, // Multi style: index of the target the timer called for this string
   sessionId: null,
   dirty: false,
   selectedSession: null,
@@ -34,6 +35,12 @@ const detector = new LaserDetector(video, { onShot: handleDetection, onLevel: up
 const timer = new ShotTimer({
   onBeep(at) {
     state.stringStart = at;
+    if (state.calledTarget !== null) {
+      const n = String(state.calledTarget + 1);
+      speak(n);
+      $('calledTarget').textContent = `Target ${n}`;
+      $('calledTarget').hidden = false;
+    }
   },
   onChange(timerState) {
     $('timerButton').textContent = timerState === 'idle' ? 'Start' : 'Stop';
@@ -194,7 +201,7 @@ function addShot(vx, vy) {
     return;
   }
   const [x, y] = applyHomography(state.calibration.toTarget, vx, vy);
-  const { score, target } = scoreShot(x, y, settings.targetStyle);
+  const hit = scoreShot(x, y, settings.targetStyle);
   const now = performance.now();
   if (!state.stringTimed && state.stringStart === null) {
     state.string += 1;
@@ -202,16 +209,20 @@ function addShot(vx, vy) {
   }
   // A timed string that hasn't beeped yet: shot fired early, no time.
   const t = state.stringStart === null ? null : (now - state.stringStart) / 1000;
+  // A called target (timed, after the beep): a hit on any other target is a miss.
+  const called = state.stringTimed && t !== null ? state.calledTarget : null;
+  const score = called !== null && hit.target !== called ? 0 : hit.score;
   const prev = [...state.shots].reverse().find((s) => s.string === state.string && s.t !== null);
   const shot = {
     x: round(x, 1),
     y: round(y, 1),
     score,
-    target,
+    target: hit.target,
     string: state.string,
     t: t === null ? null : round(t, 3),
     split: t !== null && prev ? round(t - prev.t, 3) : null,
     timed: state.stringTimed,
+    called,
   };
   state.shots.push(shot);
   state.dirty = true;
@@ -250,6 +261,7 @@ function newSession() {
   state.string = 0;
   state.stringStart = null;
   state.stringTimed = false;
+  clearCalledTarget();
   state.sessionId = null;
   state.dirty = false;
   timer.cancel(); // after the reset, so the timer display goes back to "Ready"
@@ -282,6 +294,7 @@ function applyTargetStyle() {
   $('targetStyle').value = style.base;
   $('targetSize').value = style.sheets;
   $('printLink').href = `target.html?style=${settings.targetStyle}`;
+  $('callTargetRow').hidden = !canCallTarget();
   renderShoot();
   updateStageMode();
 }
@@ -305,6 +318,11 @@ function toggleTimer() {
     state.string += 1;
     state.stringStart = null;
     state.stringTimed = true;
+    clearCalledTarget();
+    if (settings.callTarget && canCallTarget()) {
+      state.calledTarget = Math.floor(Math.random() * getStyle(settings.targetStyle).targets.length);
+      primeSpeech();
+    }
     timer.start();
   } else {
     timer.cancel();
@@ -320,6 +338,15 @@ function finishString() {
 function endTimedString() {
   state.stringTimed = false;
   state.stringStart = null;
+  state.calledTarget = null; // the "Target N" display stays up until the next Start
+}
+
+// Only the Multi style (either size) has numbered targets to call.
+const canCallTarget = () => getStyle(settings.targetStyle).base === 'multi';
+
+function clearCalledTarget() {
+  state.calledTarget = null;
+  $('calledTarget').hidden = true;
 }
 
 let timerLoop = false;
@@ -393,11 +420,14 @@ function offsetText({ x, y }) {
 function renderShotTable(table, shots) {
   const strings = [...new Set(shots.map((s) => s.string))];
   let html = '<thead><tr><th>#</th><th>Score</th><th>Time</th><th>Split</th></tr></thead><tbody>';
+  const calledBy = new Map(shots.filter((s) => s.called != null).map((s) => [s.string, s.called]));
   let current = null;
   shots.forEach((s, i) => {
-    if (strings.length > 1 && s.string !== current) {
+    if ((strings.length > 1 || calledBy.has(s.string)) && s.string !== current) {
       current = s.string;
-      html += `<tr class="string-row"><td colspan="4">String ${strings.indexOf(s.string) + 1}${s.timed ? ' (timed)' : ''}</td></tr>`;
+      const called = calledBy.get(s.string);
+      const label = [s.timed && 'timed', called != null && `target ${called + 1}`].filter(Boolean).join(', ');
+      html += `<tr class="string-row"><td colspan="4">String ${strings.indexOf(s.string) + 1}${label ? ` (${label})` : ''}</td></tr>`;
     }
     const time = s.t === null ? (s.timed ? 'early' : '–') : s.t.toFixed(2);
     const split = s.split === null ? '–' : s.split.toFixed(2);
@@ -658,6 +688,7 @@ bindCheckbox('lockExposure', 'lockExposure', () => setExposureLocked(settings.lo
 bindCheckbox('shotSound', 'shotSound');
 bindCheckbox('debug', 'debug', applyDebug);
 bindPositiveInt('shotCount', 'shotCount');
+bindCheckbox('callTarget', 'callTarget');
 
 $('targetStyle').replaceChildren(...Object.values(STYLES).map((s) => new Option(s.name, s.id)));
 const pickedStyle = () => changeTargetStyle(styleId($('targetStyle').value, $('targetSize').value));

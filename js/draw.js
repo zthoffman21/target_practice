@@ -105,7 +105,13 @@ function drawStyle(ctx, cw, ch, shots, style) {
     x1 = Math.max(x1, x);
     y1 = Math.max(y1, y);
   };
-  for (const item of style.art) if (item.draw) for (const [x, y] of outline(item.draw)) grow(x, y);
+  for (const item of style.art) {
+    if (item.draw) for (const [x, y] of outline(item.draw)) grow(x, y);
+    else {
+      grow(item.x - item.size / 2, item.y - item.size / 2);
+      grow(item.x + item.size / 2, item.y + item.size / 2);
+    }
+  }
   for (const s of shots) grow(s.x, s.y);
   const pad = 8 * style.scale;
   const k = Math.min(cw / (x1 - x0 + 2 * pad), ch / (y1 - y0 + 2 * pad));

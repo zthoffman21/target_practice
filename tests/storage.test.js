@@ -31,3 +31,8 @@ test('something that is not a session is dropped', () => {
   assert.equal(normalizeSession(null), null);
   assert.equal(normalizeSession({ id: 'x' }), null);
 });
+
+test('a called target is kept; a missing or out-of-range one becomes null', () => {
+  const saved = normalizeSession(session('multi', [shot(0, 0, { called: 2 }), shot(0, 0, { called: 5 }), shot(0, 0), shot(0, 0, { called: '1' })]));
+  assert.deepEqual(saved.shots.map((s) => s.called), [2, null, null, null]);
+});

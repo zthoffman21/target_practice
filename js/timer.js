@@ -33,6 +33,24 @@ export const playStopBeep = () => {
 };
 export const playClick = () => tone(900, 0.05, { type: 'triangle', gain: 0.3 });
 
+// Spoken callouts. iOS only lets speech start from a tap, so primeSpeech() runs on the Start tap.
+export function primeSpeech() {
+  if (!window.speechSynthesis) return;
+  speechSynthesis.cancel();
+  // iOS can ignore an empty utterance, so speak a real word at volume 0.
+  const u = new SpeechSynthesisUtterance('ready');
+  u.volume = 0;
+  speechSynthesis.speak(u);
+}
+
+export function speak(text) {
+  if (!window.speechSynthesis) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.rate = 1.1;
+  speechSynthesis.speak(u);
+}
+
 export class ShotTimer {
   constructor({ onBeep, onChange } = {}) {
     this.onBeep = onBeep;

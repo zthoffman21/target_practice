@@ -29,6 +29,7 @@ Shots, settings, and calibration are stored separately on each device. To move s
 3. **Calibrate.** On the Setup tab, tap Calibrate, then tap the squares in order: top-left, top-right, bottom-right, bottom-left. The green rings drawn over the video should line up with the printed rings. Calibrate again whenever the camera or paper moves.
 4. **Tune detection.** Flash the laser on the paper. The meter bar should stay left of the white line while idle and jump past it on each flash. If shots are missed, raise the sensitivity. If shots appear on their own, lower it.
 5. **Shoot.** On the Shoot tab, set **Shots** (default 5) and tap Start. After a random 3–5 s wait it beeps; fire. After that many shots it double-beeps and stops. Shots fired before the beep are logged as early and do not count. Each Start begins a new string with its own times and splits, on a fresh target. You can also fire without the timer. **Clear** gives a fresh target without losing anything: the cleared shots stay in the session. Tap Save session to keep the whole session in History, or New session to start over (unsaved shots are discarded).
+   On the Multi target, turn on **Call out a target number to hit**: at the beep the app says and shows a random target number (1–5, printed beside each target). For that string, hits on any other target score 0.
 
 ### 4-sheet targets
 

@@ -16,6 +16,7 @@ export const DEFAULT_SETTINGS = {
   shotSound: true,
   debug: false,
   shotCount: 5, // timed string stops after this many shots
+  callTarget: false, // Multi style: the timer calls out a random target number to hit
   targetStyle: DEFAULT_STYLE,
 };
 
@@ -110,7 +111,8 @@ export function normalizeSession(raw) {
     shots: raw.shots.map((s) => {
       const x = num(s.x);
       const y = num(s.y);
-      const target = Number.isInteger(s.target) && s.target >= 0 && s.target < style.targets.length ? s.target : scoreShot(x, y, style.id).target;
+      const isTarget = (v) => Number.isInteger(v) && v >= 0 && v < style.targets.length;
+      const target = isTarget(s.target) ? s.target : scoreShot(x, y, style.id).target;
       return {
         x,
         y,
@@ -120,6 +122,7 @@ export function normalizeSession(raw) {
         t: numOrNull(s.t),
         split: numOrNull(s.split),
         timed: !!s.timed,
+        called: isTarget(s.called) ? s.called : null, // the target the timer called out (other targets score 0)
       };
     }),
   };

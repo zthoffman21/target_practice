@@ -164,6 +164,10 @@ function multiStyle() {
     const rings = sizes.map(([rx, ry, score]) => ({ ...oval(cx, cy, rx, ry, 2.3), score, target: i }));
     ringTarget(zones, art, rings, { line: '#000', label: '#555', centerFill: '#000', centerText: '#fff', maxLabel: 3.5 });
   });
+  // Target numbers 1–5 (what the timer calls out), outside each target's outer ring. The centre one sits
+  // above the horizontal seam line of the 4-sheet print.
+  const numberAt = [[-34, 0], [34, 0], [-34, -12], [-34, 0], [34, 0]];
+  centers.forEach(([cx, cy], i) => art.push(label(cx + numberAt[i][0], cy + numberAt[i][1], 8, '#000', i + 1, 700)));
   return {
     id: 'multi',
     name: 'Multi (5 targets)',

@@ -100,3 +100,23 @@ test('4-sheet art text and line widths are doubled, the wording is not', () => {
     });
   }
 });
+
+test('the multi target numbers 1–5 print clear of the rings, the squares and the paper edge', () => {
+  for (const id of ['multi', 'multi-2x']) {
+    const style = getStyle(id);
+    const numbers = style.art.filter((item) => item.weight === 700 && item.fill === '#000');
+    assert.deepEqual(numbers.map((n) => n.text), [1, 2, 3, 4, 5]);
+    for (const n of numbers) {
+      const [hw, hh] = [n.size * 0.4, n.size * 0.5]; // generous box around one bold digit
+      const corners = [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh], [0, 0]].map(([dx, dy]) => [n.x + dx, n.y + dy]);
+      for (const [x, y] of corners) {
+        assert.equal(scoreShot(x, y, id).score, 0, `${id} number ${n.text} overlaps a ring`);
+        assert.ok(Math.abs(x) < style.paper.width / 2 - 10 && Math.abs(y) < style.paper.height / 2 - 10, `${id} number ${n.text} near the edge`);
+      }
+      for (const [ax, ay] of style.anchors) {
+        const gap = Math.max(Math.abs(n.x - ax) - hw, Math.abs(n.y - ay) - hh) - style.anchorSize / 2;
+        assert.ok(gap >= 10 * style.scale, `${id} number ${n.text} is ${gap} mm from a square`);
+      }
+    }
+  }
+});
