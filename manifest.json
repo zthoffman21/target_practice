@@ -3,7 +3,7 @@
   "short_name": "Laser Target",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#0f1216",
-  "theme_color": "#0f1216",
+  "background_color": "#f2ead7",
+  "theme_color": "#1f6b4a",
   "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }]
 }

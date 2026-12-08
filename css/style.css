@@ -1,49 +1,106 @@
+@font-face {
+  font-family: "Libre Franklin";
+  src: url("../fonts/libre-franklin-latin.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Besley";
+  src: url("../fonts/besley-latin.woff2") format("woff2");
+  font-weight: 400 900;
+  font-display: swap;
+}
+
 :root {
-  --bg: #0f1216;
-  --surface: #181c22;
-  --surface-2: #222830;
-  --border: #2e3540;
-  --text: #e8eaed;
-  --muted: #9aa3ad;
-  --accent: #ff5a36;
-  --accent-text: #fff;
-  --ok: #3ecf74;
-  --warn: #f0a500;
-  --danger: #ff5c5c;
-  --link: #6cb8ff;
-  color-scheme: dark;
+  --ground: #f2ead7; /* the page */
+  --card: #fffdf7; /* the score card, plates, controls */
+  --table: #e4dbc4; /* around the camera picture; no soft text on it */
+  --edge: #cfc5a9; /* button edges */
+  --field: #857f68; /* form field edges */
+  --ink: #1d2327;
+  --soft: #6a6654;
+  --green: #1f6b4a;
+  --green-d: #17523a;
+  --band-soft: #d7e7dc; /* quiet text on green */
+  --tint: #e7f0e6;
+  --rule: #bfd3c2;
+  --red: #c0271f;
+  --red-d: #9c1f18;
+  --text: "Libre Franklin", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --num: "Besley", Georgia, "Times New Roman", serif;
+  --lift: 0 1px 2px rgba(60, 45, 20, 0.25), 0 14px 34px rgba(40, 30, 10, 0.28);
+  --plate-shadow: 0 1px 2px rgba(60, 45, 20, 0.25), 0 6px 18px rgba(40, 30, 10, 0.28);
+  --topbar-h: 52px;
+
+  /* Read by the canvases (js/draw.js, drawOverlay in js/main.js) */
+  --paper: #ffffff;
+  --shot: var(--green);
+  --shot-last: var(--red);
+  --shot-ink: #ffffff;
+  --group: var(--ink);
+  --cal: #4fc3f7;
+  --ring: #50ff78;
+
+  color-scheme: light;
 }
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 
+html { -webkit-text-size-adjust: 100%; scrollbar-color: var(--edge) transparent; }
+::selection { background: var(--green); color: #fff; }
+
 body {
   margin: 0;
-  background: var(--bg);
-  color: var(--text);
-  font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+  background: var(--ground);
+  color: var(--ink);
+  font: 16px/1.5 var(--text);
   padding-bottom: env(safe-area-inset-bottom);
+  caret-color: var(--green);
+  -webkit-tap-highlight-color: transparent;
 }
 
-a { color: var(--link); }
+a { color: var(--green-d); font-weight: 600; text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
+a:hover { color: var(--green); }
+:focus-visible { outline: 2px solid var(--green-d); outline-offset: 2px; }
+
+.icon { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+h2 { margin: 0; font: 600 20px/1.2 var(--num); letter-spacing: -0.005em; text-wrap: balance; }
+
+/* ---------- Top band: index tabs cut into a printed band ---------- */
 
 .topbar {
   position: sticky;
   top: 0;
   z-index: 10;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: max(10px, env(safe-area-inset-top)) 16px 10px;
-  background: var(--surface);
-  border-bottom: 1px solid var(--border);
+  align-items: flex-end;
+  min-height: calc(var(--topbar-h) + env(safe-area-inset-top));
+  padding: env(safe-area-inset-top) max(24px, env(safe-area-inset-right)) 0 max(24px, env(safe-area-inset-left));
+  background: var(--green);
 }
-h1 { margin: 0; font-size: 17px; letter-spacing: 0.02em; }
-
-.tabs { display: flex; gap: 2px; padding: 3px; background: var(--bg); border-radius: 10px; }
-.tabs .tab { min-height: 34px; padding: 4px 12px; border: 0; background: transparent; color: var(--muted); }
-.tabs .tab.active { background: var(--surface-2); color: var(--text); }
+/* the fine second rule a printed band carries along its foot */
+.topbar::after { content: ""; position: absolute; right: 0; bottom: 4px; left: 0; height: 1px; background: rgba(255, 253, 247, 0.38); }
+.tabs { position: relative; z-index: 1; display: flex; gap: 4px; }
+.tabs .tab {
+  min-height: 42px;
+  padding: 0 20px 2px;
+  border: 0;
+  border-radius: 5px 5px 0 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--band-soft);
+  font: 600 17px/1 var(--num);
+}
+.tabs .tab:hover { background: var(--green-d); color: #fff; }
+.tabs .tab:focus-visible { outline-color: #fff; outline-offset: -4px; }
+.tabs .tab.active, .tabs .tab.active:hover { background: var(--ground); color: var(--green-d); }
+.tabs .tab.active:focus-visible { outline-color: var(--green-d); }
+@media (max-width: 480px) {
+  .topbar { padding-inline: max(12px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right)); }
+  .tabs .tab { padding-inline: 15px; }
+}
 
 .layout {
   display: grid;
@@ -53,28 +110,40 @@ h1 { margin: 0; font-size: 17px; letter-spacing: 0.02em; }
   margin: 0 auto;
   padding: 16px;
 }
+/* Two columns on a desktop, and on a phone held sideways (short and wide), where a stacked page would leave no room under the video. */
 @media (min-width: 960px) {
-  .layout { grid-template-columns: minmax(0, 1fr) 380px; align-items: start; }
-  .stage { position: sticky; top: 72px; }
+  .layout { grid-template-columns: minmax(0, 1fr) 400px; gap: 32px; align-items: start; padding: 20px 24px; }
 }
-body[data-view="history"] .layout { grid-template-columns: minmax(0, 1fr); max-width: 720px; }
+@media (min-width: 600px) and (max-width: 959px) and (orientation: landscape) and (max-height: 500px) {
+  .layout { grid-template-columns: minmax(0, 1fr) minmax(280px, 40%); gap: 16px; align-items: start; }
+}
+body[data-view="history"] .layout { grid-template-columns: minmax(0, 1fr); max-width: 760px; padding-block: 24px 40px; }
 body[data-view="history"] .stage { display: none; }
 
-/* ---------- Stage ---------- */
+/* ---------- Stage: the camera picture on the table ---------- */
 
-.stage {
+.stage { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; min-width: 0; }
+.scene {
   position: relative;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
   min-height: 240px;
+  padding: 12px;
   overflow: hidden;
-  background: #000;
-  border-radius: 12px;
+  background: var(--table);
+  border-radius: 8px;
 }
 .video-wrap { position: relative; display: none; }
-.video-wrap.live { display: block; }
-.video-wrap video { display: block; max-width: 100%; max-height: 72vh; }
+/* The picture lies on the table like a print: a card-coloured edge and a soft shadow. */
+.video-wrap.live { display: block; border-radius: 2px; box-shadow: 0 0 0 4px var(--card), 0 2px 4px rgba(60, 45, 20, 0.3), 0 10px 28px rgba(40, 30, 10, 0.3); }
+.video-wrap video { display: block; max-width: 100%; max-height: 72vh; border-radius: 2px; }
+/* Beside the checklist the stage stays put while the checklist scrolls, and the video leaves room for the message strip under it. */
+@media (min-width: 960px), (min-width: 600px) and (orientation: landscape) and (max-height: 500px) {
+  .stage { position: sticky; top: calc(var(--topbar-h) + env(safe-area-inset-top) + 20px); }
+  .video-wrap video { max-height: min(72vh, calc(100dvh - var(--topbar-h) - env(safe-area-inset-top) - 124px)); }
+}
 #overlay {
   position: absolute;
   inset: 0;
@@ -83,110 +152,705 @@ body[data-view="history"] .stage { display: none; }
   cursor: crosshair;
   touch-action: manipulation;
 }
-.stage-empty { margin: 0; padding: 24px; color: var(--muted); text-align: center; }
-#diagram { position: absolute; inset: 0; width: 100%; height: 100%; background: var(--bg); }
+.stage-empty { display: grid; justify-items: center; gap: 14px; padding: 24px; font-weight: 500; text-align: center; }
+.stage-empty p { margin: 0; }
+.shoot-only { display: none; }
+body[data-view="shoot"] .shoot-only { display: inline-flex; }
+#diagram { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; background: var(--table); }
 .stage-banner {
-  position: absolute;
-  top: 12px;
-  left: 12px;
-  right: 12px;
-  padding: 10px 12px;
-  background: rgba(0, 0, 0, 0.78);
-  border-radius: 8px;
+  z-index: 3;
   font-weight: 600;
   text-align: center;
+  text-wrap: balance;
   pointer-events: none;
 }
+.hud-top, .hud-bottom { display: none; }
 
-/* ---------- Panel ---------- */
-
-.panel .view { display: none; }
-.panel .view.active { display: grid; gap: 16px; }
-
-.group {
-  display: grid;
-  gap: 10px;
-  padding: 14px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 12px;
+/* Setup: messages get their own strip under the video, so they never cover the corner squares.
+   The strip keeps its height while it is empty, so the page does not jump when a message comes and goes. */
+body[data-view="setup"] .stage-empty { margin-block: auto; }
+body[data-view="setup"] .scene { padding-bottom: 0; }
+body[data-view="setup"] .stage-banner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  align-self: stretch;
+  min-height: 52px;
+  margin-top: auto;
+  padding: 8px 12px;
+  font-size: 14px;
+  line-height: 1.3;
 }
-.group h2 { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+body[data-view="setup"] .video-wrap.live ~ .stage-banner[hidden] { display: flex !important; visibility: hidden; }
 
-.row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+/* ---------- Panel and shared controls ---------- */
+
+.panel { min-width: 0; }
+.panel .view { display: none; }
+.panel .view.active { display: grid; grid-template-columns: minmax(0, 1fr); }
+
+
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .row.space { justify-content: space-between; }
-.hint { margin: 0; font-size: 13px; color: var(--muted); }
+.hint { margin: 0; font-size: 14px; line-height: 1.45; color: var(--soft); text-wrap: pretty; }
 
 button,
 .button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 40px;
-  padding: 8px 14px;
-  font: inherit;
-  color: var(--text);
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: 8px;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 18px;
+  font: 600 15px/1.2 var(--text);
+  color: var(--ink);
+  background: var(--card);
+  border: 1.5px solid var(--edge);
+  border-radius: 6px;
+  box-shadow: 0 1px 0 rgba(60, 45, 20, 0.14);
   cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color 120ms, border-color 120ms, color 120ms, box-shadow 120ms;
 }
-button:hover, .button:hover { border-color: #4a5462; }
-button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
-button.big { width: 100%; min-height: 56px; font-size: 20px; }
-button.danger { color: var(--danger); }
+button:hover, .button:hover { border-color: var(--field); }
+button:active, .button:active { background: var(--ground); box-shadow: none; }
+button:disabled { color: var(--soft); background: transparent; box-shadow: none; opacity: 0.6; cursor: default; }
+button:disabled:hover { border-color: var(--edge); }
+button.primary { background: var(--green); border-color: var(--green); color: #fff; font-weight: 700; }
+button.primary:hover { background: var(--green-d); border-color: var(--green-d); }
+button.primary:active { background: var(--green-d); }
+button.big { width: 100%; min-height: 60px; font-size: 22px; }
+button.danger { color: var(--red); }
+button.danger:hover { border-color: var(--red); }
+.quiet { background: transparent; border-color: transparent; box-shadow: none; color: var(--green-d); }
+.quiet:hover { background: var(--tint); border-color: transparent; }
+.icon-button { flex: none; width: 44px; padding: 0; }
 
-label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
-label.button { display: inline-flex; font-size: inherit; color: var(--text); }
-label.check { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--text); }
+label { display: grid; gap: 5px; font-size: 13px; font-weight: 600; line-height: 1.3; color: var(--green-d); }
+label.button { display: inline-flex; font-size: 15px; color: var(--ink); }
+label.check { display: flex; align-items: flex-start; gap: 10px; padding-block: 6px; font-size: 15px; font-weight: 400; line-height: 20px; color: var(--ink); cursor: pointer; }
+input[type="checkbox"] {
+  appearance: none;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  background: var(--card) center / 14px no-repeat;
+  border: 1.5px solid var(--field);
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background-color 120ms, border-color 120ms;
+}
+input[type="checkbox"]:hover { border-color: var(--green); }
+input[type="checkbox"]:checked {
+  background-color: var(--green);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E");
+  border-color: var(--green);
+}
+output { font: 700 16px/1 var(--num); font-variant-numeric: tabular-nums lining-nums; color: var(--ink); }
 select,
 input[type="number"] {
   width: 100%;
-  padding: 8px 10px;
-  font: inherit;
-  color: var(--text);
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: 8px;
+  min-height: 44px;
+  padding: 8px 12px;
+  font: 500 15px/1.2 var(--text);
+  color: var(--ink);
+  background: var(--card);
+  border: 1.5px solid var(--field);
+  border-radius: 6px;
 }
-input[type="range"] { width: 100%; accent-color: var(--accent); }
-.fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-
-.meter { position: relative; height: 10px; overflow: hidden; background: var(--bg); border-radius: 5px; }
-.meter-fill { width: 0; height: 100%; background: var(--ok); transition: width 80ms linear; }
-.meter-fill.over { background: var(--accent); }
-.meter-mark { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--text); }
-.debug { width: 100%; background: #000; border-radius: 8px; image-rendering: pixelated; }
-
-.timer-status {
-  font: 600 28px/1 ui-monospace, SFMono-Regular, Consolas, monospace;
-  font-variant-numeric: tabular-nums;
+select {
+  appearance: none;
+  padding-right: 36px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2317523a' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  background-size: 18px;
+  text-overflow: ellipsis;
+  cursor: pointer;
 }
-.timer-status.waiting { color: var(--warn); }
-.called-target { font: 700 40px/1.1 system-ui, sans-serif; text-align: center; color: var(--accent); }
+select:hover, input[type="number"]:hover { border-color: var(--green); }
+input[type="number"] { font: 700 17px/1.2 var(--num); font-variant-numeric: tabular-nums lining-nums; }
+input[type="range"] { appearance: none; -webkit-appearance: none; width: 100%; height: 28px; margin: 0; background: transparent; cursor: pointer; }
+input[type="range"]::-webkit-slider-runnable-track { height: 6px; background: var(--table); border-radius: 3px; box-shadow: inset 0 0 0 1px var(--edge); }
+input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; margin-top: -8px; background: var(--green); border: 3px solid var(--card); border-radius: 50%; box-shadow: 0 1px 3px rgba(40, 30, 10, 0.45); }
+input[type="range"]::-moz-range-track { height: 6px; background: var(--table); border-radius: 3px; box-shadow: inset 0 0 0 1px var(--edge); }
+input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; background: var(--green); border: 3px solid var(--card); border-radius: 50%; box-shadow: 0 1px 3px rgba(40, 30, 10, 0.45); }
+.fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.fields.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
-.seg { display: flex; padding: 2px; background: var(--bg); border-radius: 8px; }
-.seg button { min-height: 32px; padding: 4px 12px; border: 0; background: transparent; color: var(--muted); }
-.seg button.active { background: var(--surface-2); color: var(--text); }
+.meter { position: relative; height: 10px; overflow: hidden; background: var(--table); border-radius: 3px; box-shadow: inset 0 0 0 1px var(--edge); }
+.meter-fill { width: 0; height: 100%; background: var(--green); transition: width 80ms linear; }
+.meter-fill.over { background: var(--red); }
+.meter-mark { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--ink); }
+.debug { width: 100%; background: #000; border-radius: 4px; image-rendering: pixelated; }
 
-.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); gap: 8px; }
-.stat { display: grid; padding: 8px 10px; background: var(--bg); border-radius: 8px; }
-.stat span { font-size: 12px; color: var(--muted); }
-.stat b { font-size: 17px; font-variant-numeric: tabular-nums; }
-.stats .per-target { grid-column: 1 / -1; max-height: none; }
-.per-target td:first-child { white-space: nowrap; }
+.seg { display: flex; padding: 3px; background: var(--table); border-radius: 6px; }
+.seg button { min-height: 38px; padding: 4px 18px; border: 0; border-radius: 4px; background: transparent; box-shadow: none; color: var(--ink); }
+.seg button:hover { background: rgba(255, 253, 247, 0.5); }
+.seg button.active { background: var(--card); box-shadow: 0 1px 2px rgba(60, 45, 20, 0.3); }
 
-.table-wrap { max-height: 280px; overflow: auto; background: var(--bg); border-radius: 8px; }
-table.shots { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-.shots th, .shots td { padding: 6px 10px; text-align: right; }
-.shots th:first-child, .shots td:first-child { text-align: left; }
-.shots th { position: sticky; top: 0; background: var(--surface-2); font-size: 12px; font-weight: 500; color: var(--muted); }
-.shots tr + tr td { border-top: 1px solid var(--border); }
-.shots .string-row td { background: var(--surface); font-size: 12px; color: var(--muted); text-align: left; }
-.shots td.empty { color: var(--muted); text-align: center; }
+.plate { background: var(--card); border-radius: 6px; box-shadow: var(--plate-shadow); }
 
-.sessions { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
-.sessions button { justify-content: space-between; gap: 12px; width: 100%; text-align: left; }
-.sessions button.active { border-color: var(--accent); }
-.sessions .meta { font-size: 13px; color: var(--muted); }
-#historyDiagram { display: block; width: 100%; max-width: 480px; aspect-ratio: 1; margin: 0 auto; border-radius: 8px; }
+/* ---------- The score card ---------- */
+
+.card { --pad: 20px; container: card / inline-size; min-width: 0; overflow: hidden; background: var(--card); border-radius: 4px; box-shadow: var(--lift); }
+.card-band { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; min-height: 48px; padding: 8px var(--pad); background: var(--green); color: #fff; }
+.card-band h2 { font-size: 20px; font-weight: 700; }
+.card-band > span { margin-left: auto; font-size: 13px; font-weight: 500; color: var(--band-soft); }
+.card-band > label, .card-band > .menu { margin-left: auto; color: var(--band-soft); }
+.card-band select { min-height: 36px; padding-block: 4px; border-color: var(--card); }
+.card-band .menu summary, .card-band > .icon-button { width: 36px; min-height: 36px; margin-right: -8px; color: #fff; }
+.card-band .menu summary:hover, .card-band .menu[open] summary, .card-band > .icon-button:hover { background: var(--green-d); }
+.card-band .menu summary:focus-visible, .card-band > .icon-button:focus-visible { outline-color: #fff; }
+/* With the X in the band, the date and target wrap inside their own box and the X stays on the title's row. */
+.card-band:has(> .icon-button) { flex-wrap: nowrap; }
+.card-band:has(> .icon-button) h2 { flex: none; white-space: nowrap; }
+.card-band:has(> .icon-button) > span { min-width: 0; text-align: right; text-wrap: balance; }
+
+/* The card's two pages: index tabs cut into the foot of its band, like the tabs in the top band. */
+.card-tabs { display: flex; gap: 4px; padding: 0 var(--pad); background: var(--green); }
+/* The Shoot card's head is only its tabs and the X, on one green row. */
+.card-head { --pad: 20px; display: flex; align-items: flex-end; padding: 10px 8px 0 0; background: var(--green); }
+.card-head .card-tabs { flex: 1 1 auto; min-width: 0; }
+.card-head .card-tabs button { min-width: 84px; }
+.card-head > .icon-button { align-self: center; width: 36px; min-height: 36px; margin-bottom: 6px; color: #fff; }
+.card-head > .icon-button:hover { background: var(--green-d); }
+.card-head > .icon-button:focus-visible { outline-color: #fff; }
+.card-tabs button { min-width: 96px; min-height: 40px; padding: 0 18px 1px; border: 0; border-radius: 5px 5px 0 0; background: var(--green-d); box-shadow: none; color: #fff; font: 600 16px/1 var(--num); }
+.card-tabs button:hover { background: #124430; }
+.card-tabs button:focus-visible { outline-color: #fff; outline-offset: -4px; }
+.card-tabs button[aria-selected="true"], .card-tabs button[aria-selected="true"]:hover { background: var(--card); color: var(--green-d); }
+.card-tabs button[aria-selected="true"]:focus-visible { outline-color: var(--green-d); }
+.card-body { display: grid; gap: 16px; padding: 16px var(--pad) 20px; }
+.card-note { margin: 0; padding: 10px var(--pad); font-size: 14px; font-weight: 600; background: var(--tint); border-bottom: 1px solid var(--rule); }
+
+/* Facts: boxes ruled like the rest of the card (the gaps are the rules). */
+.stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; background: var(--rule); }
+.stat { display: grid; align-content: start; gap: 2px; padding: 10px var(--pad) 11px; background: var(--card); }
+.stat span { font-size: 12px; font-weight: 600; line-height: 1.3; color: var(--green-d); }
+.stat b { font: 700 24px/1.15 var(--num); font-variant-numeric: tabular-nums lining-nums; }
+.stat.wide { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 16px; }
+.stat.wide span { flex: 0 0 100%; }
+.stat b i { margin-left: 0.3em; font-size: 0.62em; font-style: normal; font-weight: 600; color: var(--soft); }
+.stat small { margin-left: auto; font-size: 14px; font-weight: 500; color: var(--soft); }
+.per-target { max-height: none; }
+#paneShots .per-target { max-height: none; overflow: visible; } /* the per-target figures never scroll by themselves; the shot list under them does */
+.stats .per-target { grid-column: 1 / -1; background: var(--card); }
+#targetStats:empty + .card-sub { display: none; } /* nothing above the shot table to tell it apart from */
+.per-target th, .per-target td { padding-inline: 8px; }
+.per-target th:first-child, .per-target td:first-child { padding-left: var(--pad); white-space: nowrap; }
+.per-target th:last-child, .per-target td:last-child { padding-right: var(--pad); white-space: nowrap; }
+.per-target table.shots td { font-size: 15px; }
+.per-target table.shots td:last-child { font: 500 13px/1.35 var(--text); color: var(--soft); }
+
+/* Rounds are rows, shots are numbered columns. A long round adds columns and the grid scrolls sideways inside the card. */
+.card-scroll { overflow-x: auto; border-top: 1.5px solid var(--green); scrollbar-width: thin; }
+table.strings { width: 100%; border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums lining-nums; }
+.strings th, .strings td { min-width: 46px; height: 50px; padding: 0 6px; text-align: center; border-right: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+.strings td { font: 700 22px/1 var(--num); background: var(--card); }
+.strings thead th { height: 30px; font-size: 12px; font-weight: 700; color: #fff; background: var(--green-d); border-color: #3c7a5d; }
+.strings tbody th { position: sticky; left: 0; z-index: 1; min-width: 78px; padding-left: var(--pad); font: 700 17px/1.1 var(--num); text-align: left; color: var(--green-d); background: var(--card); }
+.strings thead th:first-child { position: sticky; left: 0; z-index: 2; padding-left: var(--pad); text-align: left; }
+.strings tbody th small { display: block; margin-top: 2px; font: 500 11px/1.2 var(--text); color: var(--soft); white-space: nowrap; }
+.strings tr > :last-child { border-right: 0; }
+.strings tbody tr:last-child > * { border-bottom: 0; }
+.strings tbody tr:nth-child(even) > * { background: #f4f8f1; }
+.strings td.total { min-width: 64px; font-size: 25px; color: var(--red); background: var(--tint); }
+.strings tbody tr:nth-child(even) td.total { background: var(--tint); }
+.strings td.time { min-width: 70px; padding-right: 10px; font-size: 16px; font-weight: 600; color: var(--soft); }
+.strings td.now { background: var(--red); color: #fff; }
+.strings tbody tr:nth-child(even) td.now { background: var(--red); }
+.strings tr.current td.total { box-shadow: inset 0 0 0 2.5px var(--red); }
+/* Delete a round (Shoot only): a quiet X at the end of the round's heading cell, which stays in view when the row scrolls. */
+.strings tbody th:has(.round-delete) { padding-right: 2px; }
+.round-head { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.round-delete { flex: none; width: 30px; min-height: 30px; padding: 0; border: 0; background: transparent; box-shadow: none; color: var(--soft); }
+.round-delete .icon { width: 16px; height: 16px; }
+.round-delete:hover { background: var(--tint); color: var(--red); }
+
+.card-sub { margin: 0; padding: 14px var(--pad) 2px; font: 600 16px/1.3 var(--num); color: var(--green-d); border-top: 1.5px solid var(--green); }
+.table-wrap { max-height: 264px; overflow: auto; scrollbar-width: thin; }
+table.shots { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums lining-nums; }
+.shots th, .shots td { padding: 7px 12px; text-align: right; }
+.shots th:first-child, .shots td:first-child { padding-left: var(--pad); text-align: left; }
+.shots th:last-child, .shots td:last-child { padding-right: var(--pad); }
+.shots td { font: 600 16px/1.3 var(--num); border-top: 1px solid var(--rule); }
+.shots td:first-child { color: var(--green-d); }
+.shots th { position: sticky; top: 0; padding-block: 6px; background: var(--card); font-size: 12px; font-weight: 600; color: var(--green-d); }
+.shots .string-row td { padding-block: 4px; font: 600 12px/1.4 var(--text); color: var(--green-d); text-align: left; background: var(--tint); }
+.shots td.empty { padding-block: 14px; font: 400 14px/1.4 var(--text); color: var(--soft); text-align: center; }
+.shots tr.latest td { color: var(--red); }
+/* The card's foot: what was saved, and the two things that can be done with the page and the session. */
+.card-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding: 12px var(--pad) 14px; border-top: 1px solid var(--rule); }
+.card-foot p { flex: 1 1 14ch; margin: 0; font-size: 13px; line-height: 1.4; color: var(--soft); }
+.card-foot p.failed { font-weight: 600; color: var(--red); }
+.card-foot button { min-height: 40px; padding: 6px 14px; font-size: 14px; }
+
+/* The Shoot card has more air than the History one, which is read on a full page: taller facts and rows. */
+#drawer .stat { gap: 3px; padding: 14px var(--pad) 15px; }
+#drawer .stat span { font-size: 13px; }
+#drawer .strings th, #drawer .strings td { height: 56px; }
+#drawer .strings thead th { position: sticky; top: 0; z-index: 2; height: 32px; }
+#drawer .strings thead th:first-child { z-index: 3; }
+/* Every round of the session is a row, so the grid scrolls inside the card when the session is long. */
+#paneRounds .card-scroll { max-height: clamp(232px, calc(100dvh - 430px), 600px); overflow-y: auto; }
+#paneTimer .fields { grid-template-columns: minmax(0, 160px); }
+
+/* A narrow card (a phone, or the side sheet): five shot columns still fit without scrolling. */
+@container card (max-width: 440px) {
+  .card-head, .card-band, .card-tabs, .stats, .card-scroll, .card-sub, .table-wrap, .card-foot, .card-body, .card-note, .sessions { --pad: 14px; }
+  .stat b { font-size: 21px; }
+  .strings th, .strings td { min-width: 38px; padding: 0 2px; }
+  .strings tbody th, .strings thead th:first-child { min-width: 56px; }
+  .strings td.total { min-width: 52px; font-size: 23px; }
+  .strings td.time { min-width: 54px; padding-right: 4px; font-size: 14px; }
+  .shots th, .shots td { padding-inline: 8px; }
+  .per-target th, .per-target td { padding-inline: 5px; }
+  .per-target table.shots td { font-size: 14px; }
+}
+
+
+/* ---------- History ---------- */
+
+#historyList { display: grid; gap: 24px; }
+.sessions { --pad: 20px; display: grid; margin: 0; padding: 0; list-style: none; }
+.sessions li + li { border-top: 1px solid var(--rule); }
+.sessions li.hint { padding: 16px var(--pad); }
+.sessions button { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; align-content: center; gap: 2px 16px; width: 100%; min-height: 56px; padding: 9px var(--pad); background: transparent; border: 0; border-radius: 0; box-shadow: none; text-align: left; }
+.sessions li:nth-child(even) button { background: #f4f8f1; }
+.sessions button:hover, .sessions li:nth-child(even) button:hover { background: var(--tint); }
+.sessions button:focus-visible { outline-offset: -3px; }
+.sessions button > span:first-child { font: 600 16px/1.3 var(--num); font-variant-numeric: lining-nums; }
+.sessions .meta { font-size: 14px; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--soft); }
+@media (min-width: 600px) {
+  .sessions button { grid-template-columns: auto 1fr; align-items: baseline; }
+  .sessions .meta { justify-self: end; text-align: right; }
+}
+.sessions .tag { margin-left: 10px; padding: 2px 7px; font: 700 12px/1.3 var(--text); color: #fff; background: var(--green); border-radius: 3px; vertical-align: 1px; }
+
+label.inline { display: flex; align-items: center; gap: 8px; }
+label.inline select { width: auto; }
+.trend-readout { margin: 0; font: 600 16px/1.4 var(--num); font-variant-numeric: tabular-nums lining-nums; }
+.trend-readout span { white-space: nowrap; }
+.trend-chart { display: grid; gap: 6px; margin: 0; }
+.trend-chart figcaption { font-size: 13px; font-weight: 600; color: var(--green-d); }
+.trend-chart canvas { display: block; width: 100%; height: 132px; cursor: pointer; touch-action: pan-y; }
+
+.menu { position: relative; }
+.menu summary { list-style: none; cursor: pointer; }
+.menu summary::-webkit-details-marker { display: none; }
+.menu-items { position: absolute; top: calc(100% + 6px); right: -8px; z-index: 3; display: grid; gap: 2px; min-width: 150px; padding: 4px; background: var(--card); border-radius: 6px; box-shadow: var(--plate-shadow); }
+.menu-items button, .menu-items .button { justify-content: flex-start; border-color: transparent; box-shadow: none; }
+.menu-items button:hover, .menu-items .button:hover { background: var(--tint); border-color: transparent; }
+.confirm { padding: 10px 12px 10px 16px; background: var(--card); border: 1.5px solid var(--red); border-radius: 6px; }
+.confirm span { margin-right: auto; font-weight: 600; }
+#sessionDetail { display: grid; gap: 16px; }
+#historyBack { margin-left: -14px; }
+#historyDiagram { display: block; width: 100%; max-width: 440px; aspect-ratio: 1; margin: 16px auto; }
+#sessionDetail .table-wrap { max-height: none; }
+
+/* ---------- Setup: a checklist that ends in Ready ---------- */
+
+.steps { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+/* The step to do next is laid out as a card; the others lie flat on the page. */
+.step { display: grid; gap: 12px; padding: 14px 16px 16px; border: 1.5px solid transparent; border-radius: 6px; }
+.step[data-state="current"] { background: var(--card); border-color: var(--edge); box-shadow: 0 1px 2px rgba(60, 45, 20, 0.2), 0 6px 16px rgba(40, 30, 10, 0.12); }
+.step[data-state="disabled"] > :not(.step-head) { opacity: 0.5; }
+.step-head { display: flex; align-items: center; gap: 12px; }
+.step-head h2 { line-height: 28px; }
+/* Step marks are score boxes: a number to do, a filled box for the current step, a tick when done. */
+.step-mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  font: 700 15px/1 var(--num);
+  font-variant-numeric: lining-nums;
+  color: var(--green-d);
+  background: var(--card);
+  border: 1.5px solid var(--green);
+  border-radius: 3px;
+}
+.step[data-state="current"] .step-mark { color: #fff; background: var(--green); }
+.step-mark .icon { display: none; width: 16px; height: 16px; stroke-width: 3; }
+.step[data-state="done"] .step-mark { background: var(--tint); }
+.step[data-state="done"] .step-mark span { display: none; }
+.step[data-state="done"] .step-mark .icon { display: block; }
+.step-status { margin-left: auto; font-size: 13px; font-weight: 500; color: var(--soft); text-align: right; }
+
+.taps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; counter-reset: tap; }
+.taps li { counter-increment: tap; display: flex; align-items: baseline; gap: 8px; padding: 8px 10px; font-size: 14px; font-weight: 500; color: var(--soft); border: 1.5px solid var(--edge); border-radius: 4px; }
+.taps li::before { content: counter(tap); font: 700 15px/1 var(--num); font-variant-numeric: lining-nums; }
+.taps li.done { color: var(--green-d); background: var(--tint); border-color: var(--rule); }
+.taps li.next { color: #fff; background: var(--green); border-color: var(--green); }
+
+.ready { display: grid; gap: 10px; margin-bottom: 12px; padding: 16px; background: var(--card); border: 1.5px solid var(--green); border-radius: 6px; }
+.ready h2 { color: var(--green-d); }
+
+.tuning { margin-top: 12px; padding: 8px 17.5px 0; border-top: 1px solid var(--edge); }
+.tuning summary { display: flex; align-items: center; gap: 12px; min-height: 44px; cursor: pointer; list-style: none; }
+.tuning summary::-webkit-details-marker { display: none; }
+.tuning summary .hint { flex: 1; min-width: 0; }
+.tuning summary .icon { flex: none; color: var(--green-d); transition: transform 160ms; }
+.tuning[open] summary .icon { transform: rotate(180deg); }
+.tuning-body { display: grid; gap: 12px; padding-top: 8px; }
+
+/* On a phone the video stays in view while the checklist scrolls under it, so tap prompts are never off screen. */
+@media (max-width: 599px), (max-width: 959px) and (orientation: portrait), (max-width: 959px) and (min-height: 501px) {
+  /* the shadow fills the gap above the video, so the checklist does not show through it */
+  body[data-view="setup"] .stage { position: sticky; top: calc(var(--topbar-h) + env(safe-area-inset-top) + 8px); z-index: 5; box-shadow: 0 -9px 0 var(--ground); }
+  body[data-view="setup"] .scene { min-height: 120px; padding: 8px 8px 0; }
+  body[data-view="setup"] .video-wrap video { max-height: 38vh; }
+}
+
+/* ---------- Shoot: the scene, one bar of readouts and controls under it (a strip over the scene on phones), the card sliding out from the edge ---------- */
+
+/* Room the open card takes from the scene. Registered as lengths so the slide can be animated. */
+@property --dock-r { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --dock-b { syntax: "<length>"; inherits: true; initial-value: 0px; }
+
+body[data-view="shoot"] {
+  overflow: hidden;
+  --card-w: clamp(424px, 38vw, 560px);
+  --band: calc(var(--topbar-h) + env(safe-area-inset-top));
+  --dock-r: 0px;
+  --dock-b: 0px;
+  transition: --dock-r 340ms cubic-bezier(0.22, 1, 0.36, 1), --dock-b 340ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+body[data-view="shoot"].drawer-open { --dock-r: var(--card-w); }
+
+body[data-view="shoot"] .layout { display: block; max-width: none; padding: 0; }
+/* The card overlaps the scene's right edge by 40px when it is out; the picture stays clear of it. */
+body[data-view="shoot"] .stage {
+  position: fixed;
+  inset: var(--band) max(0px, calc(var(--dock-r) - 88px)) 0 0;
+  grid-template-rows: minmax(0, 1fr) auto;
+  padding: 20px 24px;
+}
+body[data-view="shoot"] .scene { container: stage / size; min-height: 0; padding: 16px calc(16px + min(40px, var(--dock-r))) 16px 16px; }
+/* The timer and the score boxes have a strip of fixed height at the top of the scene; the picture and the target
+   drawing are fitted under it, so the plates never cover them. --top is the room the strip takes from the scene.
+   Set on the scene's children, because the strip's shape follows the scene's own width (a container query). */
+body[data-view="shoot"] .scene > * {
+  --plate-h: 64px;
+  --box-max: 56px;
+  --strip: calc(var(--plate-h) + 10px + var(--box-max) * 1.22); /* timer over boxes */
+  --top: calc(var(--strip) + 12px);
+}
+body[data-view="shoot"] #diagram { inset: calc(12px + var(--top)) auto auto 12px; width: calc(100% - 24px - min(40px, var(--dock-r))); height: calc(100% - 24px - var(--top)); }
+/* The whole camera image, as large as fits: never cropped, so the corner squares stay in view. */
+body[data-view="shoot"] .video-wrap.live {
+  width: min(100cqw, calc((100cqh - var(--top)) * var(--ar, 1.7778)));
+  aspect-ratio: var(--ar, 1.7778);
+  margin-top: var(--top);
+}
+body[data-view="shoot"] .stage-empty { margin-top: var(--top); }
+/* Under the target drawing the picture keeps running, but its shadow must not show around the drawing. */
+.scene:has(#diagram:not([hidden])) .video-wrap.live { box-shadow: none; }
+body[data-view="shoot"] .video-wrap video { width: 100%; height: 100%; max-height: none; }
+body[data-view="shoot"] .stage-banner {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  padding: 10px 14px;
+  background: var(--card);
+  border-radius: 6px;
+  box-shadow: var(--plate-shadow);
+  transform: translateX(-50%);
+}
+
+body[data-view="shoot"] .hud-top {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: calc(100% - 32px);
+  pointer-events: none; /* taps beside the plates reach the video */
+  --room: calc(100cqw - 32px); /* width the score boxes may take */
+}
+.hud-top > * { pointer-events: auto; }
+/* The timer plate reads sideways and keeps one height: the time, then the called target over the last shot's time. */
+.hud-timer { display: flex; align-items: center; height: var(--plate-h); padding: 0 16px; }
+.hud-side { display: grid; gap: 2px; min-width: 0; }
+.hud-side > * { margin-left: 16px; }
+/* The running time is the big number. "Ready" and "Stand by" are words, at half its size. */
+.timer-status { --ts: clamp(36px, 11cqw, 46px); display: flex; align-items: baseline; font: 600 var(--ts) / 1 var(--num); font-variant-numeric: tabular-nums lining-nums; font-kerning: none; letter-spacing: -0.01em; white-space: nowrap; }
+.timer-status span { display: inline-block; width: 0.63em; text-align: center; }
+.timer-status:not(.idle, .waiting)::after { content: "s"; margin-left: 0.2em; font: 600 0.32em / 1 var(--text); color: var(--soft); }
+.timer-status.idle, .timer-status.waiting { font: 600 calc(var(--ts) * 0.5) / 1 var(--num); letter-spacing: 0; }
+.timer-status.waiting { color: var(--red); }
+.called-target { font: 700 22px/1.15 var(--num); font-variant-numeric: lining-nums; color: var(--red); white-space: nowrap; }
+
+/* Score boxes: the current round, one box per shot, the latest lit, the total at the end. */
+.boxes {
+  --n: 5;
+  --bw: clamp(24px, calc((var(--room) - 2px) / (var(--n) + 1.4)), var(--box-max, 64px));
+  display: grid;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  font: 700 calc(var(--bw) * 0.6) / 1 var(--num);
+  font-variant-numeric: lining-nums;
+  text-align: center;
+}
+.boxes:hover, .boxes:active { background: var(--card); }
+.boxes:hover { box-shadow: var(--plate-shadow), 0 0 0 2px var(--green); }
+.boxes-row { display: flex; }
+.box { display: grid; place-items: center; width: var(--bw); height: calc(var(--bw) * 1.22); border-right: 1px solid var(--rule); }
+.box.now { background: var(--red); color: #fff; border-color: var(--red); }
+.box.more { font: 600 calc(var(--bw) * 0.3) / 1 var(--text); color: var(--soft); }
+.box.sum { width: calc(var(--bw) * 1.4); border-right: 0; background: var(--tint); color: var(--red); }
+.unsaved { padding: 4px 8px; font: 700 13px/1.2 var(--text); color: #fff; background: var(--red); }
+
+body[data-view="shoot"] .hud-bottom { display: flex; align-items: center; gap: 10px; padding-right: min(48px, var(--dock-r)); }
+/* Free shoot has no timer: its plate and Start are put away, and the strip on a phone is only as tall as the boxes. */
+body[data-mode="free"] .hud-timer, body[data-mode="free"] #timerButton { display: none; }
+body[data-view="shoot"][data-mode="free"] .scene > * { --strip: calc(var(--box-max) * 1.22); }
+.hud-controls, .hud-switches { display: contents; }
+.top-hud, .top-switches { display: none; }
+body[data-view="shoot"] #timerButton { flex: 0 1 220px; width: auto; min-width: 120px; margin-left: auto; padding-inline: 16px; font-size: 24px; }
+#timerButton.running, #timerButton.running:hover { background: var(--red); border-color: var(--red); }
+#timerButton.running:hover { background: var(--red-d); border-color: var(--red-d); }
+
+/* The card's panel: parked off the right edge, slid in by --dock-r. The left padding is room for the card's shadow. */
+body[data-view="shoot"] .panel {
+  position: fixed;
+  top: var(--band);
+  right: calc(var(--dock-r) - var(--card-w));
+  bottom: 0;
+  z-index: 20;
+  width: var(--card-w);
+  padding: 20px max(24px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) 24px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  visibility: hidden;
+  pointer-events: none;
+  transition: visibility 0s 340ms;
+}
+body[data-view="shoot"].drawer-open .panel { visibility: visible; transition-delay: 0s; }
+body[data-view="shoot"] .panel .view { gap: 14px; align-content: start; pointer-events: auto; }
+/* Beside the scene the card is never taller than the window: its band, tabs and footer stay put and the open tab's
+   list takes the room that is left and scrolls. In a very short window the list stops at 96px and the tab scrolls. */
+@media (min-width: 960px) and (min-height: 501px) {
+  #drawer > .card { display: flex; flex-direction: column; max-height: calc(100dvh - var(--band) - 40px); }
+  #drawer > .card > * { flex: none; }
+  #paneRounds:not([hidden]), #paneShots:not([hidden]), #paneTimer:not([hidden]) { display: flex; flex: 0 1 auto; flex-direction: column; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+  #paneRounds > *, #paneShots > * { flex: none; }
+  #paneRounds > .card-scroll, #paneShots > .table-wrap { flex: 0 1 auto; min-height: 96px; max-height: none; overflow-y: auto; }
+}
+
+/* The arrow tab: stuck to the card's edge beside its facts, it rides out and back with it. */
+.card-tab { display: none; }
+body[data-view="shoot"] .card-tab {
+  position: fixed;
+  top: calc(var(--band) + 120px);
+  right: max(0px, calc(var(--dock-r) - 24px));
+  z-index: 21;
+  display: inline-flex;
+  width: 36px;
+  min-height: 88px;
+  padding: 0;
+  color: var(--green-d);
+  border: 0;
+  border-radius: 8px 0 0 8px;
+  box-shadow: -1px 1px 2px rgba(60, 45, 20, 0.25), -6px 6px 18px rgba(40, 30, 10, 0.25);
+}
+.card-tab:hover { background: var(--tint); }
+.card-tab .icon { width: 22px; height: 22px; stroke-width: 2.5; transition: transform 340ms cubic-bezier(0.22, 1, 0.36, 1); }
+.drawer-open .card-tab .icon { transform: rotate(180deg); }
+
+/* A wide scene: the timer and the score boxes side by side, in a strip one plate high. */
+@container stage (min-width: 780px) {
+  body[data-view="shoot"] .scene > * { --plate-h: 78px; --box-max: 64px; --strip: var(--plate-h); }
+  body[data-view="shoot"] .hud-top { flex-direction: row; align-items: flex-start; gap: 12px; --room: calc(100cqw - 310px); }
+  .hud-timer { flex: none; }
+  .timer-status { --ts: 60px; }
+  .called-target { font-size: 26px; }
+}
+
+/* Desktop: one bar under the scene holds the timer, the score boxes and the controls, so the scene is all picture.
+   The script moves the timer and boxes into the bar at this size (placeHud in js/main.js). The widths below are the
+   room the timer plate (250px at its longest) and the controls (490px) need. */
+@media (min-width: 960px) and (min-height: 501px) {
+  body[data-view="shoot"] .stage { container: bar / inline-size; }
+  body[data-view="shoot"] .scene > * { --top: 0px; }
+  body[data-view="shoot"] .hud-bottom { flex-wrap: wrap; gap: 12px 16px; }
+  /* Too narrow for one row: the timer and boxes take a row of their own above the controls. */
+  body[data-view="shoot"] .hud-bottom .hud-top {
+    position: static;
+    flex: 1 1 100%;
+    flex-direction: row;
+    align-items: center;
+    gap: 12px;
+    max-width: none;
+    --plate-h: 78px;
+    --box-max: 64px;
+    --room: calc(100cqw - 48px - 250px - 12px);
+  }
+  .hud-bottom .hud-timer { flex: none; }
+  .hud-bottom .timer-status { --ts: 60px; }
+  .hud-bottom .called-target { font-size: 26px; }
+  .hud-bottom .hud-controls { display: flex; flex: 1 1 auto; align-items: center; justify-content: flex-end; gap: 10px; }
+  body[data-view="shoot"] #timerButton { flex: 0 1 160px; margin-left: 0; }
+  body[data-view="shoot"][data-mode="free"] .hud-bottom .hud-top { --room: calc(100cqw - 48px); }
+  @container bar (min-width: 1080px) {
+    body[data-view="shoot"] .hud-bottom { flex-wrap: nowrap; }
+    body[data-view="shoot"] .hud-bottom .hud-top { flex: 0 1 auto; --room: calc(100cqw - 48px - 250px - 28px - 490px); }
+    body[data-view="shoot"][data-mode="free"] .hud-bottom .hud-top { --room: calc(100cqw - 48px - 16px - 386px); }
+  }
+  /* Free shoot has room for one row sooner: no timer plate and no Start. */
+  @container bar (min-width: 800px) {
+    body[data-view="shoot"][data-mode="free"] .hud-bottom { flex-wrap: nowrap; }
+    body[data-view="shoot"][data-mode="free"] .hud-bottom .hud-top { flex: 0 1 auto; --room: calc(100cqw - 48px - 16px - 386px); }
+  }
+}
+
+/* A wide desktop window: no bar under the scene at all. The timer, the score boxes and Start are one group in
+   the middle of the green band, at full size, so they hang a little below it; the two switches sit at its far
+   end (placeHud in js/main.js). --room is what the boxes may take: the band less the tabs (300px), the switches
+   (300px), the timer plate (265px with a called target), Start and the gaps. */
+@media (min-width: 1360px) and (min-height: 501px) {
+  body[data-view="shoot"] .topbar { container: top / inline-size; display: grid; grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr); align-items: end; column-gap: 16px; }
+  body[data-view="shoot"] .hud-bottom { display: none; }
+  body[data-view="shoot"] .top-hud { position: relative; z-index: 1; display: flex; align-items: flex-start; align-self: start; gap: 12px; height: 0; margin-top: 6px; } /* hung from the band's top, above its foot rule */
+  body[data-view="shoot"] .top-hud .hud-top {
+    position: static;
+    flex: none;
+    flex-direction: row;
+    align-items: flex-start;
+    gap: 12px;
+    max-width: none;
+    --plate-h: 78px;
+    --box-max: 64px;
+    --room: calc(100cqw - 1041px);
+  }
+  body[data-view="shoot"][data-mode="free"] .top-hud .hud-top { --room: calc(100cqw - 652px); }
+  .top-hud .hud-timer { flex: none; }
+  .top-hud .timer-status { --ts: 52px; }
+  .top-hud .called-target { font-size: 22px; }
+  body[data-view="shoot"] .top-hud #timerButton { flex: none; width: 130px; min-width: 0; min-height: 64px; margin: 7px 0 0; box-shadow: 0 0 0 2px var(--card), var(--plate-shadow); }
+
+  body[data-view="shoot"] .panel { padding-top: 46px; } /* the card starts under the group's overhang */
+  #drawer > .card { max-height: calc(100dvh - var(--band) - 66px); }
+  body[data-view="shoot"] .card-tab { top: calc(var(--band) + 146px); }
+
+  /* The switches belong to the band: a dark track cut into the green, the chosen side a cream key. */
+  .top-switches { display: none; }
+  body[data-view="shoot"] .top-switches { position: relative; z-index: 1; display: flex; align-self: center; justify-self: end; gap: 8px; }
+  .top-switches .hud-switches { display: contents; }
+  .top-switches .seg { padding: 3px; background: rgba(8, 40, 26, 0.45); border-radius: 7px; box-shadow: none; }
+  .top-switches .seg button { min-height: 30px; padding: 0 12px; border-radius: 4px; color: var(--band-soft); font-size: 14px; font-weight: 600; line-height: 1; }
+  .top-switches .seg button:hover { background: rgba(255, 253, 247, 0.16); color: #fff; }
+  .top-switches .seg button.active, .top-switches .seg button.active:hover { background: var(--card); color: var(--green-d); box-shadow: none; }
+  .top-switches .seg button:focus-visible { outline-color: #fff; }
+}
+
+/* Phone and tablet: the scene fills the window and the tabs float on it; the card comes up from the bottom. */
+@media (max-width: 959px), (max-height: 500px) {
+  body[data-view="shoot"] { --band: 0px; --sheet-h: 56dvh; }
+  body[data-view="shoot"].drawer-open { --dock-r: 0px; --dock-b: var(--sheet-h); }
+
+  body[data-view="shoot"] .topbar {
+    position: fixed;
+    left: 0;
+    right: var(--dock-r);
+    align-items: center;
+    padding-inline: max(12px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right));
+    background: none;
+    pointer-events: none;
+  }
+  body[data-view="shoot"] .topbar::after { display: none; }
+  body[data-view="shoot"] .tabs { gap: 2px; padding: 3px; background: var(--green); border-radius: 8px; box-shadow: var(--plate-shadow); pointer-events: auto; }
+  body[data-view="shoot"] .tabs .tab { min-height: 38px; padding: 0 13px 1px; border-radius: 5px; font-size: 16px; }
+
+  body[data-view="shoot"] .stage { inset: 0 var(--dock-r) var(--dock-b) 0; display: block; padding: 0; }
+  body[data-view="shoot"] .scene { position: absolute; inset: 0; padding: 0; border-radius: 0; }
+  body[data-view="shoot"] .scene > * { --top: calc(env(safe-area-inset-top) + var(--topbar-h) + 4px + var(--strip) + 8px); } /* the strip is under the tabs here */
+  body[data-view="shoot"] #diagram { inset: var(--top) auto auto 0; width: 100%; height: calc(100% - var(--top)); }
+  body[data-view="shoot"] .video-wrap.live { border-radius: 0; }
+  body[data-view="shoot"] .hud-top {
+    top: calc(env(safe-area-inset-top) + var(--topbar-h) + 4px);
+    left: max(12px, env(safe-area-inset-left));
+    max-width: calc(100% - 24px);
+    --room: calc(100cqw - 24px);
+  }
+  body[data-view="shoot"] .hud-bottom {
+    position: absolute;
+    right: max(12px, env(safe-area-inset-right));
+    bottom: max(12px, env(safe-area-inset-bottom));
+    left: max(12px, env(safe-area-inset-left));
+    z-index: 2;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 0;
+    pointer-events: none;
+  }
+  .hud-bottom button, .hud-bottom .seg { pointer-events: auto; }
+  body[data-view="shoot"] .hud-bottom .seg { box-shadow: var(--plate-shadow); }
+  body[data-view="shoot"] .hud-bottom .seg button { padding-inline: 12px; }
+  body[data-view="shoot"] #timerButton { flex: 0 0 100%; margin: 0; font-size: 22px; box-shadow: var(--plate-shadow); }
+  body[data-view="shoot"] .stage-banner { bottom: 136px; }
+
+  /* The sheet */
+  body[data-view="shoot"] .panel {
+    top: auto;
+    right: 0;
+    bottom: calc(var(--dock-b) - var(--sheet-h));
+    left: 0;
+    width: auto;
+    height: var(--sheet-h);
+    padding: 12px max(12px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+    background: var(--ground);
+    box-shadow: 0 -1px 0 var(--edge), 0 -10px 28px rgba(40, 30, 10, 0.25);
+    pointer-events: auto;
+  }
+  body[data-view="shoot"] .panel .view { gap: 12px; }
+  /* The arrow sits in the tabs' row, at the right edge, and points the way the sheet will go. */
+  body[data-view="shoot"] .card-tab { top: calc(env(safe-area-inset-top) + 4px); right: 0; width: 44px; min-height: 44px; box-shadow: var(--plate-shadow); }
+  .card-tab .icon { transform: rotate(90deg); }
+  .drawer-open .card-tab .icon { transform: rotate(-90deg); }
+}
+/* Sideways phone: everything in the corners, the card slides in from the right. */
+@media (max-width: 959px) and (orientation: landscape) and (max-height: 500px), (min-width: 960px) and (max-height: 500px) {
+  body[data-view="shoot"] { --card-w: min(400px, 52vw); }
+  body[data-view="shoot"].drawer-open { --dock-r: var(--card-w); --dock-b: 0px; }
+  body[data-view="shoot"] .panel { top: 0; right: calc(var(--dock-r) - var(--card-w)); bottom: 0; left: auto; width: var(--card-w); height: auto; box-shadow: -1px 0 0 var(--edge), -10px 0 28px rgba(40, 30, 10, 0.25); }
+  body[data-view="shoot"] .card-tab { top: calc(50dvh - 44px); right: var(--dock-r); width: 36px; min-height: 88px; }
+  .card-tab .icon { transform: none; }
+  .drawer-open .card-tab .icon { transform: rotate(180deg); }
+  /* The picture is as tall as the window here, so there is no strip: the plates stay small, lie over the picture and share the top row with the tabs. */
+  body[data-view="shoot"] .scene > * { --top: 0px; --box-max: 40px; }
+  body[data-view="shoot"] .hud-top {
+    top: calc(env(safe-area-inset-top) + 7px);
+    right: max(12px, env(safe-area-inset-right));
+    left: auto;
+    flex-direction: row;
+    align-items: flex-start;
+    justify-content: flex-end;
+    max-width: calc(100% - 280px);
+    --room: calc(100cqw - 280px - 170px);
+  }
+  .hud-timer { display: grid; justify-items: start; height: auto; padding: 6px 12px; }
+  .hud-side > * { margin: 4px 0 0; }
+  .timer-status { --ts: 36px; }
+  .called-target { font-size: 24px; }
+  body[data-view="shoot"] .hud-bottom { flex-wrap: nowrap; }
+  body[data-view="shoot"] #timerButton { flex: 0 0 auto; width: auto; min-width: 150px; min-height: 52px; }
+  body[data-view="shoot"] .stage-banner { bottom: 76px; }
+  /* Sideways phone with the card out: no room beside the tabs, so the plates go under them. */
+  @container stage (max-width: 560px) and (max-height: 500px) {
+    body[data-view="shoot"] .hud-top { top: calc(env(safe-area-inset-top) + var(--topbar-h) + 4px); right: auto; left: max(12px, env(safe-area-inset-left)); max-width: calc(100% - 24px); --room: calc(100cqw - 24px - 170px); }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; }
+}

@@ -5,130 +5,234 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="theme-color" content="#0f1216">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="theme-color" content="#1f6b4a">
   <title>Laser Target</title>
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="preload" href="fonts/libre-franklin-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/besley-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="css/style.css">
   <script type="module" src="js/main.js"></script>
 </head>
 <body data-view="setup">
+  <svg hidden>
+    <symbol id="icon-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+    <symbol id="icon-more" viewBox="0 0 24 24"><g fill="currentColor" stroke="none"><circle cx="5" cy="12" r="1.75"/><circle cx="12" cy="12" r="1.75"/><circle cx="19" cy="12" r="1.75"/></g></symbol>
+    <symbol id="icon-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+    <symbol id="icon-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+    <symbol id="icon-chevron" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+  </svg>
   <header class="topbar">
-    <h1>Laser Target</h1>
-    <nav class="tabs">
+    <h1 class="visually-hidden">Laser Target</h1>
+    <nav class="tabs" aria-label="Sections">
       <button class="tab active" data-view="setup">Setup</button>
       <button class="tab" data-view="shoot">Shoot</button>
       <button class="tab" data-view="history">History</button>
     </nav>
+    <div class="top-hud" id="topHud"></div>
+    <div class="top-switches" id="topSwitches"></div>
   </header>
 
+  <button id="cardToggle" class="card-tab" aria-controls="drawer" aria-expanded="false" aria-label="Show score card" title="Score card">
+    <svg class="icon"><use href="#icon-back"/></svg>
+  </button>
+
   <main class="layout">
-    <section class="stage">
-      <div class="video-wrap" id="videoWrap">
-        <video id="video" autoplay muted playsinline></video>
-        <canvas id="overlay"></canvas>
-      </div>
-      <p class="stage-empty" id="stageEmpty">Camera is off. Start it from the Setup tab.</p>
-      <canvas id="diagram" hidden></canvas>
-      <div class="stage-banner" id="banner" hidden></div>
-    </section>
-
-    <section class="panel">
-      <div class="view active" data-view="setup">
-        <div class="group">
-          <h2>1. Camera</h2>
-          <label>Camera <select id="cameraSelect"></select></label>
-          <div class="row">
-            <button id="startCamera" class="primary">Start camera</button>
-            <label class="check"><input type="checkbox" id="lockExposure"> Lock exposure</label>
-          </div>
+    <section class="stage" id="stage">
+      <div class="scene" id="scene">
+        <div class="video-wrap" id="videoWrap">
+          <video id="video" autoplay muted playsinline></video>
+          <canvas id="overlay"></canvas>
         </div>
-
-        <div class="group">
-          <h2>2. Target</h2>
-          <label>Target <select id="targetStyle"></select></label>
-          <label>Size <select id="targetSize"><option value="1">1 sheet</option><option value="4">4 sheets (2x)</option></select></label>
-          <p class="hint">
-            Print the <a href="target.html" id="printLink" target="_blank">printable target</a> at 100% scale. Point the camera so the whole
-            target and all 4 black squares are in view, then tap Calibrate and tap each square.
-          </p>
-          <div class="row">
-            <button id="calibrate">Calibrate</button>
-            <button id="clearCalibration">Clear</button>
-          </div>
-          <p class="hint" id="calibStatus"></p>
+        <div class="stage-empty" id="stageEmpty">
+          <p>Camera is off.</p>
+          <button id="goSetup" class="shoot-only">Go to Setup</button>
         </div>
-
-        <div class="group">
-          <h2>3. Detection</h2>
-          <label>Sensitivity: <span id="sensValue"></span>
-            <input type="range" id="sensitivity" min="1" max="100">
-          </label>
-          <div class="meter" title="Live signal; the white line is the shot threshold">
-            <div class="meter-fill" id="meterFill"></div>
-            <div class="meter-mark" id="meterMark"></div>
+        <canvas id="diagram" hidden></canvas>
+        <div class="stage-banner" id="banner" role="status" hidden></div>
+        <div class="hud-top" id="hudTop">
+          <div class="hud-timer plate">
+            <div class="timer-status idle" id="timerStatus">Ready</div>
+            <div class="hud-side">
+              <div class="called-target" id="calledTarget" hidden></div>
+            </div>
           </div>
-          <p class="hint">The bar should stay left of the white line while idle and jump past it when the laser fires.</p>
-          <label class="check"><input type="checkbox" id="shotSound"> Click sound on each shot</label>
-          <label class="check"><input type="checkbox" id="debug"> Debug: show detection mask; click the video to add a test shot</label>
-          <canvas id="debugCanvas" class="debug" hidden></canvas>
+          <button id="boxes" class="boxes plate" aria-controls="drawer" aria-expanded="false"></button>
         </div>
       </div>
-
-      <div class="view" data-view="shoot">
-        <div class="group">
-          <div class="row space">
-            <h2>Timer</h2>
-            <div class="timer-status" id="timerStatus">Ready</div>
-          </div>
-          <div class="fields">
-            <label>Shots<input type="number" id="shotCount" min="1" step="1" inputmode="numeric"></label>
-          </div>
-          <label class="check" id="callTargetRow"><input type="checkbox" id="callTarget"> Call out a target number to hit</label>
-          <div class="called-target" id="calledTarget" hidden></div>
-          <button id="timerButton" class="primary big">Start</button>
-        </div>
-
-        <div class="group">
-          <div class="row space">
-            <h2>Shots</h2>
+      <div class="hud-bottom" id="hudBar">
+        <div class="hud-controls" id="hudControls">
+          <div class="hud-switches" id="hudSwitches">
+            <div class="seg" role="group" aria-label="Mode">
+              <button id="modeFree" aria-pressed="false">Free</button>
+              <button id="modeTimed" aria-pressed="false">Timed</button>
+            </div>
             <div class="seg">
               <button id="viewCamera" class="active">Camera</button>
               <button id="viewTarget">Target</button>
             </div>
           </div>
-          <div class="stats" id="stats"></div>
-          <div class="table-wrap"><table class="shots" id="shotTable"></table></div>
-          <div class="row">
-            <button id="undoShot">Undo</button>
-            <button id="clearShots" title="Fresh target; shots stay in the session">Clear</button>
-            <button id="newSession" title="Start over; unsaved shots are discarded">New session</button>
-            <button id="saveSession" class="primary">Save session</button>
-          </div>
+          <button id="timerButton" class="primary big">Start</button>
         </div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="view active" data-view="setup">
+        <div class="ready" id="setupReady" hidden>
+          <h2>Ready</h2>
+          <p class="hint">Camera on and target calibrated. If the camera or the paper moves, calibrate again.</p>
+          <button id="goShoot" class="primary big">Start shooting</button>
+        </div>
+
+        <ol class="steps">
+          <li class="step" id="stepCamera">
+            <div class="step-head"><span class="step-mark"><span>1</span><svg class="icon"><use href="#icon-check"/></svg></span><h2>Camera</h2><span class="step-status" id="cameraStatus"></span></div>
+            <select id="cameraSelect" aria-label="Camera"><option value="">Default camera</option></select>
+            <div class="row">
+              <button id="startCamera">Start camera</button>
+              <label class="check"><input type="checkbox" id="lockExposure"> Lock exposure</label>
+            </div>
+          </li>
+
+          <li class="step" id="stepTarget">
+            <div class="step-head"><span class="step-mark"><span>2</span><svg class="icon"><use href="#icon-check"/></svg></span><h2>Target</h2><span class="step-status" id="targetStatus"></span></div>
+            <div class="fields two">
+              <label>Target <select id="targetStyle"></select></label>
+              <label>Size <select id="targetSize"><option value="1">1 sheet</option><option value="4">4 sheets (2x)</option></select></label>
+            </div>
+            <p class="hint">Print the <a href="target.html" id="printLink" target="_blank">printable target</a> at 100% scale and hang it flat.</p>
+          </li>
+
+          <li class="step" id="stepCalibrate">
+            <div class="step-head"><span class="step-mark"><span>3</span><svg class="icon"><use href="#icon-check"/></svg></span><h2>Calibrate</h2><span class="step-status" id="calibrateStatus"></span></div>
+            <p class="hint" id="calibStatus"></p>
+            <ol class="taps" id="tapSteps" hidden>
+              <li>Top left</li>
+              <li>Top right</li>
+              <li>Bottom right</li>
+              <li>Bottom left</li>
+            </ol>
+            <div class="row">
+              <button id="calibrate">Calibrate</button>
+              <button id="undoTap" hidden>Undo tap</button>
+              <button id="cancelCalibration" hidden>Cancel</button>
+              <button id="clearCalibration" class="quiet" hidden>Reset calibration</button>
+            </div>
+          </li>
+        </ol>
+
+        <details class="tuning">
+          <summary><h2>Tuning</h2><span class="hint">Optional: detection sensitivity, sounds, debug</span><svg class="icon"><use href="#icon-chevron"/></svg></summary>
+          <div class="tuning-body">
+            <label><span class="row space">Sensitivity <output id="sensValue" for="sensitivity"></output></span>
+              <input type="range" id="sensitivity" min="1" max="100">
+            </label>
+            <div class="meter" title="Live signal; the dark line is the shot threshold">
+              <div class="meter-fill" id="meterFill"></div>
+              <div class="meter-mark" id="meterMark"></div>
+            </div>
+            <p class="hint">Flash the laser on the paper. The bar should stay left of the dark line while idle and jump past it when the laser fires.</p>
+            <label class="check"><input type="checkbox" id="shotSound"> Click sound on each shot</label>
+            <label class="check"><input type="checkbox" id="debug"> Debug: show detection mask; click the video to add a test shot</label>
+            <canvas id="debugCanvas" class="debug" hidden></canvas>
+          </div>
+        </details>
+      </div>
+
+      <div class="view" data-view="shoot" id="drawer">
+        <article class="card">
+          <header class="card-head">
+            <h2 class="visually-hidden">Score card</h2>
+            <div class="card-tabs" role="tablist" aria-label="Score card">
+              <button role="tab" id="tabRounds" aria-controls="paneRounds" aria-selected="true">Rounds</button>
+              <button role="tab" id="tabShots" aria-controls="paneShots" aria-selected="false" tabindex="-1">Shots</button>
+              <button role="tab" id="tabTimer" aria-controls="paneTimer" aria-selected="false" tabindex="-1">Timer</button>
+            </div>
+            <button id="drawerClose" class="icon-button quiet" aria-label="Hide score card" title="Hide score card">
+              <svg class="icon"><use href="#icon-close"/></svg>
+            </button>
+          </header>
+          <div id="paneRounds" role="tabpanel" aria-labelledby="tabRounds">
+            <div class="stats" id="stats"></div>
+            <div class="card-scroll"><table class="strings" id="stringGrid"></table></div>
+          </div>
+          <div id="paneShots" role="tabpanel" aria-labelledby="tabShots" hidden>
+            <div id="targetStats"></div>
+            <h3 class="card-sub">Shot by shot</h3>
+            <div class="table-wrap"><table class="shots" id="shotTable"></table></div>
+          </div>
+          <div id="paneTimer" class="card-body" role="tabpanel" aria-labelledby="tabTimer" hidden>
+            <div class="fields">
+              <label>Shots<input type="number" id="shotCount" min="1" step="1" inputmode="numeric"></label>
+            </div>
+            <label class="check" id="callTargetRow"><input type="checkbox" id="callTarget"> Call out a target number to hit</label>
+          </div>
+          <footer class="card-foot">
+            <p id="saveState"></p>
+            <div class="row">
+              <button id="newRound" title="Fresh target for the next round; today's shots stay on the card">New round</button>
+              <button id="clearCard" title="Empty the score card; the shots stay in History">Clear score card</button>
+            </div>
+          </footer>
+        </article>
       </div>
 
       <div class="view" data-view="history">
-        <div class="group">
-          <div class="row space">
-            <h2>Sessions</h2>
-            <div class="row">
-              <button id="exportSessions">Export</button>
-              <label class="button">Import<input type="file" id="importSessions" accept="application/json,.json" hidden></label>
+        <div id="historyList">
+          <article class="card" id="trend">
+            <header class="card-band">
+              <h2>Trend</h2>
+              <label class="inline">Target <select id="trendStyle"></select></label>
+            </header>
+            <div class="card-body">
+              <p class="trend-readout" id="trendReadout"></p>
+              <figure class="trend-chart">
+                <figcaption>Average score per shot</figcaption>
+                <canvas id="trendScore"></canvas>
+              </figure>
+              <figure class="trend-chart">
+                <figcaption id="trendGroupCaption">Group size, mm (smaller is tighter)</figcaption>
+                <canvas id="trendGroup"></canvas>
+              </figure>
             </div>
-          </div>
-          <ul class="sessions" id="sessionList"></ul>
+          </article>
+
+          <article class="card">
+            <header class="card-band">
+              <h2>Sessions</h2>
+              <details class="menu">
+                <summary class="button icon-button quiet" aria-label="More" title="More"><svg class="icon"><use href="#icon-more"/></svg></summary>
+                <div class="menu-items">
+                  <button id="exportSessions">Export</button>
+                  <label class="button">Import<input type="file" id="importSessions" accept="application/json,.json" hidden></label>
+                </div>
+              </details>
+            </header>
+            <p class="card-note" id="historyMessage" role="status" hidden></p>
+            <ul class="sessions" id="sessionList"></ul>
+          </article>
         </div>
 
-        <div class="group" id="sessionDetail" hidden>
+        <div id="sessionDetail" hidden>
           <div class="row space">
-            <h2 id="detailTitle"></h2>
+            <button id="historyBack" class="quiet"><svg class="icon"><use href="#icon-back"/></svg>Sessions</button>
             <button id="deleteSession" class="danger">Delete</button>
           </div>
-          <canvas id="historyDiagram"></canvas>
-          <div class="stats" id="detailStats"></div>
-          <div class="table-wrap"><table class="shots" id="detailTable"></table></div>
+          <div class="row confirm" id="deleteConfirm" hidden>
+            <span>Delete this session?</span>
+            <button id="deleteYes" class="danger">Delete</button>
+            <button id="deleteNo">Keep</button>
+          </div>
+          <article class="card">
+            <header class="card-band"><h2>Score card</h2><span id="detailTitle"></span></header>
+            <canvas id="historyDiagram"></canvas>
+            <div class="stats" id="detailStats"></div>
+            <div class="card-scroll"><table class="strings" id="detailGrid"></table></div>
+            <h3 class="card-sub">Shot by shot</h3>
+            <div class="table-wrap"><table class="shots" id="detailTable"></table></div>
+          </article>
         </div>
       </div>
     </section>

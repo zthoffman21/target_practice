@@ -1,7 +1,12 @@
 import { getStyle, outline } from './targetSpec.js';
 import { computeStats, statsByTarget } from './scoring.js';
 
-// Clean top-down drawing of the target with numbered hits and group centres (blue crosses):
+// A colour token from css/style.css, so the canvases follow the theme.
+export function cssVar(name, fallback) {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
+}
+
+// Clean top-down drawing of the target with numbered hits and group centres (crosses):
 // one cross for the round target, one per target with 2+ shots for multi-target styles.
 // Round keeps its original drawing; other styles draw the printed art, so the picture matches the scoring.
 export function drawTargetDiagram(canvas, shots, styleId) {
@@ -20,19 +25,22 @@ export function drawTargetDiagram(canvas, shots, styleId) {
   const X = (x) => ox + x * k;
   const Y = (y) => oy + y * k;
 
+  const shotColor = cssVar('--shot', '#1f6b4a');
+  const lastColor = cssVar('--shot-last', '#c0271f');
+  const shotInk = cssVar('--shot-ink', '#fff');
   const dot = Math.max(6, 2.5 * k);
-  ctx.font = `600 ${Math.round(dot * 1.1)}px system-ui, sans-serif`;
+  ctx.font = `700 ${Math.round(dot * 1.1)}px ${cssVar('--text', 'system-ui, sans-serif')}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   shots.forEach((s, i) => {
-    ctx.fillStyle = i === shots.length - 1 ? '#e5383b' : '#f0a500';
+    ctx.fillStyle = i === shots.length - 1 ? lastColor : shotColor;
     ctx.beginPath();
     ctx.arc(X(s.x), Y(s.y), dot, 0, Math.PI * 2);
     ctx.fill();
     ctx.lineWidth = 1.5;
-    ctx.strokeStyle = '#000';
+    ctx.strokeStyle = shotInk;
     ctx.stroke();
-    ctx.fillStyle = '#000';
+    ctx.fillStyle = shotInk;
     ctx.fillText(i + 1, X(s.x), Y(s.y) + 0.5);
   });
 
@@ -46,13 +54,17 @@ export function drawTargetDiagram(canvas, shots, styleId) {
     const x = X(stats.mpi.x + center[0]);
     const y = Y(stats.mpi.y + center[1]);
     const a = dot * 1.4;
-    ctx.strokeStyle = '#1e88e5';
-    ctx.lineWidth = 2.5;
+    ctx.lineCap = 'round';
     ctx.beginPath();
     ctx.moveTo(x - a, y);
     ctx.lineTo(x + a, y);
     ctx.moveTo(x, y - a);
     ctx.lineTo(x, y + a);
+    ctx.strokeStyle = shotInk; // a light halo under the dark cross, so it reads on the black bull too
+    ctx.lineWidth = 6;
+    ctx.stroke();
+    ctx.strokeStyle = cssVar('--group', '#1d2327');
+    ctx.lineWidth = 2.5;
     ctx.stroke();
   }
 }
@@ -72,7 +84,7 @@ function drawRound(ctx, cw, ch, shots, style) {
     ctx.arc(ox + x * k, oy + y * k, r, 0, Math.PI * 2);
   };
 
-  ctx.fillStyle = '#f4f1ea';
+  ctx.fillStyle = cssVar('--paper', '#fff');
   ctx.fillRect(ox - size / 2, oy - size / 2, size, size);
   ctx.fillStyle = '#111';
   circle(0, 0, rings[0].r * k);
@@ -120,7 +132,7 @@ function drawStyle(ctx, cw, ch, shots, style) {
   const X = (x) => ox + x * k;
   const Y = (y) => oy + y * k;
 
-  ctx.fillStyle = '#f4f1ea';
+  ctx.fillStyle = cssVar('--paper', '#fff');
   ctx.fillRect(X(x0 - pad), Y(y0 - pad), (x1 - x0 + 2 * pad) * k, (y1 - y0 + 2 * pad) * k);
 
   ctx.textAlign = 'center';
@@ -150,5 +162,83 @@ function drawStyle(ctx, cw, ch, shots, style) {
   return { k, ox, oy };
 }
 
-// The diagram sits on cream paper: keep the print's black and white, soften pure black lines slightly.
+// The diagram is the print on white paper: keep its black and white, soften pure black lines slightly.
 const recolor = (c) => (c === '#000' ? '#111' : c);
+
+// A small line chart of one number per session, oldest on the left. values: numbers or null (a gap).
+// max: top of the scale. active: index of the point to mark with a guide line.
+// Returns the x position of each point in CSS pixels, for finding the point under the pointer.
+export function drawTrend(canvas, values, { max, format, active = -1 }) {
+  const cw = canvas.clientWidth;
+  const ch = canvas.clientHeight;
+  if (!cw || !ch) return [];
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = Math.round(cw * dpr);
+  canvas.height = Math.round(ch * dpr);
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, cw, ch);
+
+  const ink = cssVar('--green-d', '#17523a');
+  const muted = cssVar('--soft', '#6a6654');
+  const rule = cssVar('--edge', '#cfc5a9');
+  const signal = cssVar('--red', '#c0271f');
+  const bg = cssVar('--card', '#fffdf7');
+  const left = 40;
+  const right = cw - 12;
+  const top = 10;
+  const bottom = ch - 10;
+  const X = (i) => (values.length === 1 ? (left + right) / 2 : left + ((right - left) * i) / (values.length - 1));
+  const Y = (v) => bottom - ((bottom - top) * v) / max;
+
+  ctx.font = `500 12px ${cssVar('--text', 'system-ui, sans-serif')}`;
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'middle';
+  ctx.lineWidth = 1;
+  for (const v of [0, max / 2, max]) {
+    ctx.strokeStyle = rule;
+    ctx.beginPath();
+    ctx.moveTo(left, Math.round(Y(v)) + 0.5);
+    ctx.lineTo(right, Math.round(Y(v)) + 0.5);
+    ctx.stroke();
+    ctx.fillStyle = muted;
+    ctx.fillText(format(v), left - 8, Y(v));
+  }
+
+  if (active >= 0 && values[active] != null) {
+    ctx.strokeStyle = muted;
+    ctx.beginPath();
+    ctx.moveTo(Math.round(X(active)) + 0.5, top);
+    ctx.lineTo(Math.round(X(active)) + 0.5, bottom);
+    ctx.stroke();
+  }
+
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 2;
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  let pen = false;
+  values.forEach((v, i) => {
+    if (v == null) {
+      pen = false;
+      return;
+    }
+    if (pen) ctx.lineTo(X(i), Y(v));
+    else ctx.moveTo(X(i), Y(v));
+    pen = true;
+  });
+  ctx.stroke();
+
+  values.forEach((v, i) => {
+    if (v == null) return;
+    const marked = i === active;
+    ctx.beginPath();
+    ctx.arc(X(i), Y(v), marked ? 6 : 4, 0, Math.PI * 2);
+    ctx.fillStyle = marked ? signal : ink;
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = bg; // a ring of the background keeps close points apart
+    ctx.stroke();
+  });
+  return values.map((_, i) => X(i));
+}

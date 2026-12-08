@@ -1,4 +1,5 @@
 // Everything is kept in this browser's localStorage. Use Export in History to back it up.
+// Sessions save themselves after every shot; `current` remembers which one is open so a reload carries on with it.
 
 import { getStyle, DEFAULT_STYLE } from './targetSpec.js';
 import { scoreShot } from './scoring.js';
@@ -7,6 +8,7 @@ const KEYS = {
   settings: 'laserTarget.settings',
   calibration: 'laserTarget.calibration',
   sessions: 'laserTarget.sessions',
+  current: 'laserTarget.current',
 };
 
 export const DEFAULT_SETTINGS = {
@@ -15,6 +17,7 @@ export const DEFAULT_SETTINGS = {
   sensitivity: 60,
   shotSound: true,
   debug: false,
+  mode: 'free', // Shoot tab: 'timed' records only during a timer round, 'free' records every shot with no time
   shotCount: 5, // timed string stops after this many shots
   callTarget: false, // Multi style: the timer calls out a random target number to hit
   targetStyle: DEFAULT_STYLE,
@@ -75,11 +78,36 @@ export function saveSession(session) {
   return write(KEYS.sessions, all);
 }
 
-export function deleteSession(id) {
-  write(KEYS.sessions, loadSessions().filter((s) => s.id !== id));
+// The open session: { id, pageStart } (pageStart: index of the first shot on the current page).
+export function loadCurrent() {
+  const current = read(KEYS.current, null);
+  return current && typeof current.id === 'string' ? { id: current.id, pageStart: num(current.pageStart) } : null;
 }
 
-// Merges sessions from an exported file. Returns how many were new.
+export function saveCurrent({ id, pageStart }) {
+  write(KEYS.current, { id, pageStart });
+}
+
+export function clearCurrent() {
+  try {
+    localStorage.removeItem(KEYS.current);
+  } catch {
+    // storage unavailable; nothing to clear
+  }
+}
+
+// A session is carried on after a reload only on the day it was started and on the same target.
+export function shouldResume(session, styleId, now = new Date()) {
+  if (!session || session.style !== getStyle(styleId).id) return false;
+  return new Date(session.date).toDateString() === now.toDateString();
+}
+
+// Returns false when storage refused the write, so the session is still there.
+export function deleteSession(id) {
+  return write(KEYS.sessions, loadSessions().filter((s) => s.id !== id));
+}
+
+// Merges sessions from an exported file. Returns how many were new. Throws when nothing could be saved.
 export function importSessions(data) {
   if (!Array.isArray(data)) throw new Error('That file is not a sessions export.');
   const all = loadSessions();
@@ -93,7 +121,7 @@ export function importSessions(data) {
       added++;
     }
   }
-  write(KEYS.sessions, all);
+  if (!write(KEYS.sessions, all)) throw new Error('Browser storage is full or blocked.');
   return added;
 }
 
